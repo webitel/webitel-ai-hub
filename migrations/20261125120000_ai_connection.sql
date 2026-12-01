@@ -16,6 +16,8 @@ CREATE TABLE ai_hub.ai_connection (
     created_by      bigint,
     updated_by      bigint,
     CONSTRAINT ai_connection_name_uniq UNIQUE (domain_id, name),
+    -- Needed so ai_profile can FK (domain_id, connection_id) and stay same-tenant.
+    CONSTRAINT ai_connection_domain_id_uniq UNIQUE (domain_id, id),
     CONSTRAINT ai_connection_mode_chk CHECK (mode IN ('resold', 'byok', 'byom')),
     CONSTRAINT ai_connection_channel_chk CHECK (channel IN ('consumer', 'enterprise')),
     CONSTRAINT ai_connection_auth_chk
