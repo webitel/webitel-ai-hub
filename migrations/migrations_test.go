@@ -101,3 +101,44 @@ func TestMigrationsHaveAuditColumns(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileTenantScopedForeignKeys(t *testing.T) {
+	t.Parallel()
+
+	connSQL := readMigration(t, "20261125120000_ai_connection.sql")
+	profileSQL := readMigration(t, "20261125120100_ai_profile.sql")
+
+	for _, want := range []string{
+		"CONSTRAINT ai_connection_domain_id_uniq UNIQUE (domain_id, id)",
+	} {
+		if !strings.Contains(connSQL, want) {
+			t.Fatalf("connection migration missing %q", want)
+		}
+	}
+
+	for _, want := range []string{
+		"CONSTRAINT ai_profile_domain_id_uniq UNIQUE (domain_id, id)",
+		"FOREIGN KEY (domain_id, connection_id)",
+		"REFERENCES ai_hub.ai_connection (domain_id, id)",
+		"FOREIGN KEY (domain_id, fallback_profile_id)",
+		"REFERENCES ai_hub.ai_profile (domain_id, id)",
+		"ON DELETE SET NULL",
+		"FOR UPDATE",
+		"fallback profile must have the same kind",
+	} {
+		if !strings.Contains(profileSQL, want) {
+			t.Fatalf("profile migration missing %q", want)
+		}
+	}
+}
+
+func readMigration(t *testing.T, name string) string {
+	t.Helper()
+
+	body, err := EmbedMigrations.ReadFile(name)
+	if err != nil {
+		t.Fatalf("ReadFile(%s) error = %v", name, err)
+	}
+
+	return string(body)
+}
