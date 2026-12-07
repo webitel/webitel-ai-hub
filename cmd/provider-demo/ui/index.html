@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>provider-demo</title>
+  <meta http-equiv="Cache-Control" content="no-store" />
+  <link rel="stylesheet" href="/assets/app.css?v=7" />
+</head>
+<body>
+  <header>
+    <h1>provider-demo</h1>
+    <p class="sub">Local smoke for <code>internal/aiprovider</code> — keys stay on the server.</p>
+    <p id="status" class="status">checking keys…</p>
+  </header>
+
+  <nav id="providers" class="tabs" role="tablist" aria-label="Providers"></nav>
+  <nav id="cases" class="cases" aria-label="Provider calls"></nav>
+
+  <main>
+    <section id="panel-chat" class="panel" hidden>
+      <h2 id="chat-title">Chat</h2>
+      <p class="hint">Host tools: <code>get_weather</code> (Open-Meteo) and <code>end_call</code>. Leave instructions empty for the weather assistant prompt.</p>
+      <label>Model <input id="chat-model" /></label>
+      <label>Instructions <input id="chat-instructions" placeholder="weather assistant (default)" /></label>
+      <label>Prompt <textarea id="chat-prompt" rows="3">What is the weather in Kyiv right now?</textarea></label>
+      <label class="row"><input id="chat-tools" type="checkbox" checked /> Enable demo tools</label>
+      <label class="row"><input id="chat-stream" type="checkbox" /> Stream (LLMClient.Stream; output shows the delta count)</label>
+      <button id="chat-run" type="button">Run</button>
+      <pre id="chat-out" class="out"></pre>
+
+      <h3>Session</h3>
+      <p class="hint">The hub keeps history and provider state; each message is one request. Tool calls are run here and answered into the same session. One ledger record is written when the session closes. Watch the Sessions and Ledger panels below.</p>
+      <button id="sess-open" type="button">Open session</button>
+      <button id="sess-open5" type="button">Open 5 sessions</button>
+      <button id="sess-send" type="button">Send prompt</button>
+      <button id="sess-close" type="button">Close session</button>
+      <button id="sess-close-all" type="button">Close all sessions</button>
+      <pre id="sess-out" class="out"></pre>
+    </section>
+
+    <section id="panel-embed" class="panel" hidden>
+      <h2 id="embed-title">Embed</h2>
+      <label>Model <input id="embed-model" /></label>
+      <label>Input type
+        <select id="embed-input-type">
+          <option value="document">document</option>
+          <option value="query">query</option>
+          <option value="classification">classification</option>
+          <option value="clustering">clustering</option>
+        </select>
+      </label>
+      <label>Texts (one per line) <textarea id="embed-inputs" rows="4">refund policy</textarea></label>
+      <button id="embed-run" type="button">Run</button>
+      <pre id="embed-out" class="out"></pre>
+    </section>
+
+    <section id="panel-rerank" class="panel" hidden>
+      <h2>Cohere rerank</h2>
+      <label>Model <input id="rerank-model" value="rerank-v4.0-pro" /></label>
+      <label>Query <input id="rerank-query" value="return window" /></label>
+      <label>Documents (one per line)
+        <textarea id="rerank-docs" rows="5">30-day returns
+shipping takes 5 days
+store credit only after 14 days</textarea>
+      </label>
+      <button id="rerank-run" type="button">Run</button>
+      <pre id="rerank-out" class="out"></pre>
+    </section>
+
+    <section id="panel-transcribe" class="panel" hidden>
+      <h2>Cohere transcribe</h2>
+      <p class="hint">Uploads one audio file (up to 32 MiB) to <code>TranscribeClient.Transcribe</code>. Record a short clip, or pick a wav/mp3/webm file.</p>
+      <label>Model <input id="transcribe-model" value="cohere-transcribe-03-2026" /></label>
+      <label>Language (required, Cohere cannot detect it) <select id="transcribe-language"><option value="en">en</option><option value="fr">fr</option><option value="de">de</option><option value="es">es</option><option value="pt">pt</option><option value="it">it</option><option value="nl">nl</option><option value="pl">pl</option><option value="el">el</option><option value="ar">ar</option><option value="ko">ko</option><option value="ja">ja</option><option value="vi">vi</option><option value="zh">zh</option></select></label>
+      <label>Audio file <input id="transcribe-file" type="file" accept="audio/*" /></label>
+      <button id="transcribe-run" type="button">Run</button>
+      <pre id="transcribe-out" class="out"></pre>
+    </section>
+
+    <section id="panel-live" class="panel" hidden>
+      <h2>Gemini live</h2>
+      <p class="hint">Ask about weather in a city — mic is paused while <code>get_weather</code> runs, then you should hear the temperature. Say goodbye and the assistant calls <code>end_call</code>, which hangs up. Use <strong>Hang up</strong> to see usage.</p>
+      <label>Model <input id="live-model" value="gemini-2.5-flash-native-audio-preview-12-2025" /></label>
+      <label>Instructions <input id="live-instructions" placeholder="weather assistant (default)" /></label>
+      <div class="row">
+        <button id="live-call" type="button">Call</button>
+        <button id="live-hangup" type="button" disabled>Hang up</button>
+      </div>
+      <label>Optional text turn <input id="live-text" placeholder="or just speak" />
+        <button id="live-send-text" type="button" disabled>Send text</button>
+      </label>
+      <pre id="live-out" class="out"></pre>
+    </section>
+  </main>
+
+  <aside id="hub" class="hub">
+    <section><h3>Registry</h3><div id="hub-registry" class="hub-box"></div></section>
+    <section><h3>Sessions</h3><div id="hub-sessions" class="hub-box"></div></section>
+    <section><h3>Ledger</h3><div id="hub-ledger" class="hub-box"></div></section>
+  </aside>
+
+  <script type="module" src="/assets/app.js?v=17"></script>
+</body>
+</html>

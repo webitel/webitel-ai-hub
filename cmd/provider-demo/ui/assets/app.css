@@ -1,0 +1,171 @@
+:root {
+  color-scheme: light;
+  --bg: #f6f4ef;
+  --ink: #1c1a16;
+  --muted: #5c574e;
+  --line: #d9d2c5;
+  --accent: #0b5fff;
+  --card: #fffdf8;
+  --danger: #b42318;
+  --ok: #067647;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 920px;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+h2 { margin: 0 0 0.75rem; font-size: 1.15rem; }
+.sub, .status, .hint { color: var(--muted); margin: 0.25rem 0 0.85rem; }
+.hint { font-size: 0.9rem; }
+.hint code { font-size: 0.85em; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--danger); }
+
+label.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  grid-template-columns: none;
+}
+
+label.row input[type="checkbox"] {
+  width: auto;
+}
+
+/* Level 1: provider tabs. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 1.25rem 0 0;
+  border-bottom: 2px solid var(--line);
+}
+
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: #ece7da;
+  color: var(--ink);
+  border-radius: 8px 8px 0 0;
+  padding: 0.55rem 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: -2px;
+}
+
+.tabs button:hover { background: #e2dccb; }
+
+.tabs button.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.dot.ok { background: #1fb86b; }
+.dot.bad { background: #e5484d; }
+
+/* Level 2: the calls of the selected provider. */
+.cases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.cases button {
+  border: 1px solid #b9b09c;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+  cursor: pointer;
+}
+
+.cases button:hover { border-color: var(--accent); }
+
+.cases button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+input, textarea, select, button {
+  font: inherit;
+}
+
+input, textarea, select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+}
+
+.panel button[type="button"] {
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 8px;
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+}
+
+.panel button[type="button"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+
+.out {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem;
+  background: #111;
+  color: #d7ffd7;
+  border-radius: 8px;
+  min-height: 6rem;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+code { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+.hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px; font-size: 12px; }
+.hub h3 { margin: 0 0 4px; font-size: 13px; }
+.hub-box { max-height: 220px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; }
+.hub table { width: 100%; border-collapse: collapse; }
+.hub th, .hub td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #eee; white-space: nowrap; }
+@media (max-width: 900px) { .hub { grid-template-columns: 1fr; } }
