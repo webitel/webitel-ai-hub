@@ -1,0 +1,51 @@
+package aiprovider
+
+// TTSRequest is the text to speak. Voice and sample rate stay in Endpoint.Params.
+type TTSRequest struct {
+	Text string
+}
+
+// STTConfig is the listen setup that is not already on the profile.
+type STTConfig struct {
+	InputRateHz uint32
+}
+
+// RealtimeConfig is the live-session setup that is not already on the profile.
+// A zero rate means the caller did not set one.
+type RealtimeConfig struct {
+	Instructions string
+	Tools        []Tool
+	StartMessage string
+	InputRateHz  uint32
+	OutputRateHz uint32
+}
+
+// EventType classifies a session event.
+// EventUnspecified is the zero value. An adapter maps a vendor frame onto one
+// of the other values.
+type EventType int
+
+const (
+	EventUnspecified EventType = iota
+	EventAudioOut
+	EventTranscriptPartial
+	EventTranscriptFinal
+	EventToolCall
+	EventTurnComplete
+	EventInterrupted
+	// EventUsage carries Event.Usage: the increment since the previous
+	// EventUsage of this session, not a running total.
+	EventUsage
+)
+
+// Event is one normalized frame from an STT or realtime session.
+type Event struct {
+	Type  EventType
+	Audio []byte
+	Text  string
+	// Role is who spoke a transcript event: RoleUser for the caller,
+	// RoleAssistant for the model. Empty for every other event type.
+	Role     Role
+	ToolCall *ToolCall
+	Usage    Usage // EventUsage only: STTUsage or RealtimeUsage
+}
