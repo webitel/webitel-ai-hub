@@ -19,7 +19,7 @@ require (
 	github.com/webitel/webitel-go-kit/infra/transport v0.1.1
 	github.com/webitel/webitel-go-kit/pkg/errors v0.2.0
 	github.com/webitel/webitel-go-kit/pkg/hostaddr v0.1.0
-	github.com/webitel/webitel-go-kit/pkg/interceptors v0.1.1
+	github.com/webitel/webitel-go-kit/pkg/interceptors v0.2.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0
 	go.opentelemetry.io/otel v1.48.0
