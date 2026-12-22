@@ -1,7 +1,7 @@
-// Package migrations embeds the goose SQL for schema ai_hub.
+// Package migrations embeds the goose SQL for schema ai.
 //
 // The server process does not apply these files. The migrate command does.
-// Goose records versions in public.webitel_ai_hub_schema_version, outside ai_hub,
+// Goose records versions in public.webitel_ai_hub_schema_version, outside ai,
 // because that table has to exist before the schema migration runs.
 package migrations
 
