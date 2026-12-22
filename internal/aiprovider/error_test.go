@@ -3,6 +3,7 @@ package aiprovider_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,12 +107,12 @@ func TestSentinelIs(t *testing.T) {
 	}
 }
 
-func TestProviderErrorKeepsClassification(t *testing.T) {
+func TestErrorKeepsClassification(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("429 from vendor")
 
-	err := fmt.Errorf("openai: %w", &aiprovider.ProviderError{
+	err := fmt.Errorf("openai: %w", &aiprovider.Error{
 		Err:        aiprovider.Failed(cause),
 		Status:     429,
 		RetryAfter: 3 * time.Second,
@@ -156,13 +157,13 @@ func TestPlainSentinelHasNoDetail(t *testing.T) {
 	}
 
 	// A zero hint is not a hint.
-	zero := &aiprovider.ProviderError{Err: aiprovider.ErrQuotaExceeded}
+	zero := &aiprovider.Error{Err: aiprovider.ErrQuotaExceeded}
 	if _, ok := aiprovider.RetryAfter(zero); ok {
 		t.Error("zero RetryAfter reported as a hint")
 	}
 
-	if got := (&aiprovider.ProviderError{}).Error(); got == "" {
-		t.Error("empty ProviderError has no message")
+	if got := (&aiprovider.Error{}).Error(); got == "" {
+		t.Error("empty Error has no message")
 	}
 }
 
@@ -190,5 +191,29 @@ func TestContextLength(t *testing.T) {
 
 	if !aiprovider.Fallbackable(err) {
 		t.Error("a profile with a larger window may succeed")
+	}
+}
+
+func TestPartialEmbedErrorHidesTheCause(t *testing.T) {
+	t.Parallel()
+
+	err := &aiprovider.PartialEmbedError{
+		Vectors: []aiprovider.Embedding{{}},
+		Total:   2,
+		Err:     aiprovider.Failed(errors.New("POST https://internal/v1: vendor body")),
+	}
+
+	// The interceptor sends Error() to the client.
+	if got, want := err.Error(), "embedded 1 of 2 inputs: provider request failed"; got != want {
+		t.Errorf("Error = %q, want %q", got, want)
+	}
+
+	if got := kiterrors.ID(err); got != "ai_hub.provider.failed" {
+		t.Errorf("ID = %q", got)
+	}
+
+	// The log still gets the cause.
+	if !strings.Contains(kiterrors.Details(err), "vendor body") {
+		t.Errorf("Details lost the cause: %s", kiterrors.Details(err))
 	}
 }

@@ -35,6 +35,11 @@ var (
 	ErrFailed = kiterrors.Unavailable("provider request failed",
 		kiterrors.WithID("ai_hub.provider.failed"),
 	)
+	// ErrModelNotFound reports that the vendor has no such model, deployment or
+	// endpoint (HTTP 404).
+	ErrModelNotFound = kiterrors.FailedPrecondition("provider model or endpoint not found",
+		kiterrors.WithID("ai_hub.provider.model_not_found"),
+	)
 	// ErrContextLength reports that the request does not fit the model context window.
 	ErrContextLength = kiterrors.InvalidArgument("provider context length exceeded",
 		kiterrors.WithID("ai_hub.provider.context_length"),
@@ -52,7 +57,14 @@ func AuthFailed(cause error) error {
 	return withCause(ErrAuthFailed, cause)
 }
 
-// InvalidRequest reports a bad local request or HTTP 400/422 that is not a content block.
+// ModelNotFound reports that the vendor has no such model, deployment or
+// endpoint. MapStatus returns it for HTTP 404.
+func ModelNotFound(cause error) error {
+	return withCause(ErrModelNotFound, cause)
+}
+
+// InvalidRequest reports a bad local request or a rejected one (HTTP 4xx) that
+// is not a content block.
 func InvalidRequest(cause error) error {
 	return withCause(ErrInvalidRequest, cause)
 }
@@ -76,10 +88,10 @@ func withCause(sentinel, cause error) error {
 	return kiterrors.Wrap(sentinel, kiterrors.WithCause(cause))
 }
 
-// ProviderError adds vendor-side detail next to the sentinel that classifies
-// the failure. It unwraps to Err, so errors.Is on a sentinel and the code and
-// id the gRPC error interceptor reads from the go-kit chain keep working.
-type ProviderError struct {
+// Error adds vendor-side detail next to the sentinel that classifies the
+// failure. It unwraps to Err, so errors.Is on a sentinel and the code and id
+// the gRPC error interceptor reads from the go-kit chain keep working.
+type Error struct {
 	// Err is one of the sentinels above, optionally wrapped with its cause.
 	Err error
 	// Status is the vendor HTTP status, zero when unknown.
@@ -90,7 +102,7 @@ type ProviderError struct {
 	RequestID string
 }
 
-func (e *ProviderError) Error() string {
+func (e *Error) Error() string {
 	if e.Err == nil {
 		return "provider error"
 	}
@@ -98,12 +110,12 @@ func (e *ProviderError) Error() string {
 	return e.Err.Error()
 }
 
-func (e *ProviderError) Unwrap() error { return e.Err }
+// Unwrap keeps errors.Is and errors.As working on the sentinel.
+func (e *Error) Unwrap() error { return e.Err }
 
 // RetryAfter returns the vendor retry hint carried by err.
 func RetryAfter(err error) (time.Duration, bool) {
-	var pe *ProviderError
-	if errors.As(err, &pe) && pe.RetryAfter > 0 {
+	if pe, ok := errors.AsType[*Error](err); ok && pe.RetryAfter > 0 {
 		return pe.RetryAfter, true
 	}
 
@@ -112,8 +124,7 @@ func RetryAfter(err error) (time.Duration, bool) {
 
 // RequestID returns the vendor request id carried by err, or an empty string.
 func RequestID(err error) string {
-	var pe *ProviderError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*Error](err); ok {
 		return pe.RequestID
 	}
 
@@ -123,17 +134,18 @@ func RequestID(err error) string {
 // PartialEmbedError means that a later call of a split Embed request failed.
 // Vectors holds the results of the finished calls, so a caller can keep them and
 // repeat only the rest: Embedding.Index is the position in the request, and the
-// positions may have gaps. Done is their number. The EmbedUsage returned with
+// positions may have gaps. The EmbedUsage returned with
 // the error counts what the vendor already reported.
 type PartialEmbedError struct {
 	Vectors []Embedding
-	Done    int
 	Total   int
 	Err     error
 }
 
+// Error leaves out the cause of Err: the text reaches the client, and a cause
+// can carry the vendor URL or response body.
 func (e *PartialEmbedError) Error() string {
-	return fmt.Sprintf("embedded %d of %d inputs: %v", e.Done, e.Total, e.Err)
+	return fmt.Sprintf("embedded %d of %d inputs: %s", len(e.Vectors), e.Total, e.Err.Error())
 }
 
 // Unwrap keeps errors.Is and errors.As working on the cause.

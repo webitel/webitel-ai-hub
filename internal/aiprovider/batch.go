@@ -67,7 +67,16 @@ func (l BatchLimits) split(inputs []string) []embedPart {
 func (b batched) Embed(ctx context.Context, req EmbedRequest) (EmbedResponse, EmbedUsage, error) {
 	parts := b.limits.split(req.Inputs)
 	if len(parts) == 1 {
-		return b.next.Embed(ctx, req)
+		resp, usage, err := b.next.Embed(ctx, req)
+		if err == nil {
+			err = CheckEmbedCount(len(resp.Vectors), len(req.Inputs))
+		}
+
+		if err != nil {
+			return EmbedResponse{}, usage, err
+		}
+
+		return resp, usage, nil
 	}
 
 	return joinParts(parts[:b.run(ctx, req, parts)], len(req.Inputs))
@@ -95,11 +104,7 @@ func (b batched) run(ctx context.Context, req EmbedRequest, parts []embedPart) i
 		part, call := &parts[i], req
 		call.Inputs = part.inputs
 
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
+		wg.Go(func() {
 			part.resp, part.usage, part.err = b.next.Embed(ctx, call)
 
 			// A short answer would shift every later vector onto a wrong input.
@@ -112,7 +117,7 @@ func (b batched) run(ctx context.Context, req EmbedRequest, parts []embedPart) i
 			}
 
 			<-slots
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -158,6 +163,6 @@ func joinParts(parts []embedPart, inputs int) (EmbedResponse, EmbedUsage, error)
 	}
 
 	return EmbedResponse{}, total, &PartialEmbedError{
-		Vectors: out.Vectors, Done: len(out.Vectors), Total: inputs, Err: first,
+		Vectors: out.Vectors, Total: inputs, Err: first,
 	}
 }

@@ -16,7 +16,13 @@ func TestCredentialNeverPrintsSecret(t *testing.T) {
 
 	const secret = "sk-very-secret"
 
-	cred := aiprovider.Credential{Type: aiprovider.CredentialAPIKey, Secret: secret}
+	cred := aiprovider.NewCredential(aiprovider.CredentialAPIKey, secret)
+
+	// A client keeps the credential in an unexported field, where fmt cannot
+	// call its methods.
+	type client struct{ cred aiprovider.Credential }
+
+	held := client{cred: cred}
 
 	var logs bytes.Buffer
 
@@ -28,13 +34,16 @@ func TestCredentialNeverPrintsSecret(t *testing.T) {
 	}
 
 	outputs := map[string]string{
-		"%v":     fmt.Sprintf("%v", cred),
-		"%+v":    fmt.Sprintf("%+v", cred),
-		"%s":     fmt.Sprintf("<%s>", cred),
-		"%#v":    fmt.Sprintf("%#v", cred),
-		"nested": fmt.Sprintf("%+v", struct{ C aiprovider.Credential }{C: cred}),
-		"slog":   logs.String(),
-		"json":   string(dumped),
+		"%v":       fmt.Sprintf("%v", cred),
+		"%+v":      fmt.Sprintf("%+v", cred),
+		"%s":       fmt.Sprintf("<%s>", cred),
+		"%#v":      fmt.Sprintf("%#v", cred),
+		"nested":   fmt.Sprintf("%+v", struct{ C aiprovider.Credential }{C: cred}),
+		"slog":     logs.String(),
+		"held %v":  fmt.Sprintf("%v", held),
+		"held %+v": fmt.Sprintf("%+v", &held),
+		"held %#v": fmt.Sprintf("%#v", held),
+		"json":     string(dumped),
 	}
 
 	for name, out := range outputs {
@@ -43,7 +52,11 @@ func TestCredentialNeverPrintsSecret(t *testing.T) {
 		}
 	}
 
-	if cred.Secret != secret {
-		t.Fatalf("Secret = %q, adapters must still read it", cred.Secret)
+	if cred.Secret() != secret {
+		t.Fatalf("Secret = %q, adapters must still read it", cred.Secret())
+	}
+
+	if got := (aiprovider.Credential{}).Secret(); got != "" {
+		t.Fatalf("zero Secret = %q", got)
 	}
 }

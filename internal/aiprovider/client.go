@@ -10,9 +10,9 @@ import (
 // registry); the constructor binds Endpoint and Credential to one call.
 
 // ModelsClient lists the models the vendor offers to the credential. It reads
-// every page of the vendor list. Endpoint.EffectiveModel is not used.
+// every page of the vendor list. Endpoint.ModelName is not used.
 type ModelsClient interface {
-	ListModels(ctx context.Context) ([]ModelInfo, error)
+	ListModels(ctx context.Context) ([]Model, error)
 }
 
 // LLMClient generates text.
@@ -54,7 +54,7 @@ type Speech interface {
 // TranscribeClient transcribes a finished recording in one call. Live audio goes
 // through STTClient or RealtimeClient.
 type TranscribeClient interface {
-	Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, TranscribeUsage, error)
+	Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, TokenUsage, error)
 }
 
 // STTClient recognizes speech.

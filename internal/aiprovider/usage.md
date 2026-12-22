@@ -46,13 +46,13 @@ Not settled by the docs; each needs a decision or a live response.
 
 | Kind | Port type | Port method | Implemented by |
 | :--- | :--- | :--- | :--- |
-| llm | [`TokenUsage`](usage.go) (embeds `BaseTokenUsage`) | `Generate` | gemini, cohere |
+| llm | [`TokenUsage`](usage.go) | `Generate` | gemini, cohere |
 | embedding | [`EmbedUsage`](usage.go) | `Embed` | gemini, cohere |
 | reranker | [`RerankUsage`](usage.go) | `Rerank` | cohere |
 | tts | [`TTSUsage`](usage.go) | `Speech.Usage` after EOF | gemini |
 | stt | [`STTUsage`](usage.go) | `STTSession.Usage` after Close | — (planned) |
-| realtime | [`RealtimeUsage`](usage.go) (embeds `BaseTokenUsage`) | `RealtimeSession.Usage` after Close | gemini |
-| transcribe | [`TranscribeUsage`](usage.go) (embeds `BaseTokenUsage`) | `Transcribe` | cohere (usage empty) |
+| realtime | [`RealtimeUsage`](usage.go) (tokens in `Tokens`) | `RealtimeSession.Usage` after Close | gemini |
+| transcribe | [`TokenUsage`](usage.go) | `Transcribe` | cohere (usage empty) |
 
 `TokenUsage.UnitsIn` / `UnitsOut`: full mapped input; output adds `ThinkingTokens` when `ThoughtsOutsideResponse` is true (Gemini).
 
@@ -79,15 +79,15 @@ Azure OpenAI and `openai_compatible` use the same Chat Completions usage shape a
 
 | Our field | openai Realtime *(planned)* | gemini Live *(impl)* |
 | :--- | :--- | :--- |
-| `PromptTokens` | `response.done.usage.input_tokens` ([server events](https://developers.openai.com/api/reference/resources/realtime/server-events)) | `usageMetadata.promptTokenCount` ([Live](https://ai.google.dev/api/live)) |
-| `ResponseTokens` | `output_tokens` | `responseTokenCount` (the Live API has no `candidatesTokenCount`) |
-| `ThinkingTokens` | — | `thoughtsTokenCount` |
-| `CachedReadTokens` | `input_token_details.cached_tokens` | `cachedContentTokenCount` |
-| `ThoughtsOutsideResponse` | `false` | `true` |
+| `Tokens.PromptTokens` | `response.done.usage.input_tokens` ([server events](https://developers.openai.com/api/reference/resources/realtime/server-events)) | `usageMetadata.promptTokenCount` ([Live](https://ai.google.dev/api/live)) |
+| `Tokens.ResponseTokens` | `output_tokens` | `responseTokenCount` (the Live API has no `candidatesTokenCount`) |
+| `Tokens.ThinkingTokens` | — | `thoughtsTokenCount` |
+| `Tokens.CachedReadTokens` | `input_token_details.cached_tokens` | `cachedContentTokenCount` |
+| `Tokens.ThoughtsOutsideResponse` | `false` | `true` |
 | `AudioInTokens` | `input_token_details.audio_tokens` | `promptTokensDetails` modality `AUDIO` |
 | `AudioOutTokens` | `output_token_details.audio_tokens` | `responseTokensDetails` / `candidatesTokensDetails` modality `AUDIO` |
 | `ToolUsePromptTokens` | — | `toolUsePromptTokenCount` |
-| `AudioInMs` / `AudioOutMs` / `SessionMs` | adapter via [`MediaMeter`](media_meter.go) (PCM / clock; vendor omits seconds) | same `MediaMeter` |
+| `AudioIn` / `AudioOut` / `Session` | adapter via [`MediaMeter`](media_meter.go) (PCM / clock; vendor omits seconds) | same `MediaMeter` |
 
 Accumulate across `response.done` (OpenAI) or each `usageMetadata` report (Gemini; the adapter takes tokens as per-turn, see [Open points](#open-points)). `elevenlabs` / `cohere` have no realtime kind in design.
 
@@ -115,7 +115,7 @@ Accumulate across `response.done` (OpenAI) or each `usageMetadata` report (Gemin
 | Our field | openai *(planned)* | elevenlabs *(planned)* | gemini *(impl)* |
 | :--- | :--- | :--- | :--- |
 | `Characters` | — (often char-priced outside body) | `character-cost` header / alignment when present ([TTS](https://elevenlabs.io/docs/api-reference/text-to-speech)) | counted by the adapter; Gemini-TTS is priced in tokens, see [Open points](#open-points) |
-| `AudioOutMs` | adapter from audio bytes / duration | adapter or alignment | adapter |
+| `AudioOut` | adapter from audio bytes / duration | adapter or alignment | adapter |
 
 ---
 
@@ -125,13 +125,13 @@ No adapter implements the `stt` kind yet: every column is **planned**.
 
 | Our field | openai *(planned)* | elevenlabs *(planned)* | cohere *(planned)* | gemini *(planned)* |
 | :--- | :--- | :--- | :--- | :--- |
-| `AudioInMs` | from duration when reported | `audio_duration_secs` × 1000 ([STT](https://elevenlabs.io/docs/api-reference/speech-to-text/convert)) | transcription duration when present | adapter / duration when present |
+| `AudioIn` | from duration when reported | `audio_duration_secs` ([STT](https://elevenlabs.io/docs/api-reference/speech-to-text/convert)) | transcription duration when present | adapter / duration when present |
 
 ---
 
-## Transcribe — `TranscribeUsage`
+## Transcribe — `TokenUsage`
 
-`cohere` *(impl)* leaves `TranscribeUsage` empty; the runtime meters the duration of the recording it supplied. The Cohere response carries the audio duration, but Cohere Transcribe is priced per hour-instance, so the adapter ignores it. No other vendor mapped yet (**planned**).
+`cohere` *(impl)* leaves the usage empty; the runtime meters the duration of the recording it supplied. The Cohere response carries the audio duration, but Cohere Transcribe is priced per hour-instance, so the adapter ignores it. No other vendor mapped yet (**planned**).
 
 ---
 

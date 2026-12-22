@@ -8,8 +8,7 @@ package aiprovider
 
 import "encoding/json"
 
-// Tier is the vendor API surface. It matches Tier in webitel.ai.v1; the
-// database column is still ai_connection.channel.
+// Tier is the vendor API surface. It matches Tier in webitel.ai.v1.
 type Tier string
 
 const (
@@ -27,8 +26,9 @@ type Descriptor struct {
 // connection and the profile. Mode, limits, price class and profile id stay
 // outside.
 type Endpoint struct {
-	// EffectiveModel is the vendor model id. For Azure it is the deployment name.
-	EffectiveModel string
+	// ModelName is the vendor model id, Model.name in webitel.ai.v1. For Azure
+	// it is the deployment name.
+	ModelName string
 	// BaseURL is empty for the vendor default host.
 	BaseURL string
 	// Region is validated by the adapter constructor.
@@ -36,12 +36,12 @@ type Endpoint struct {
 	// Project is the cloud project of an enterprise connection (Agent Platform).
 	// Empty for vendors that do not scope calls to a project.
 	Project string
-	// ZeroRetention mirrors ai_connection.zero_retention. The adapter sends
-	// store=false and does not enable stateful vendor features (background
-	// mode, stored conversations, explicit caching).
-	ZeroRetention   bool
-	Params          json.RawMessage // profile config.params only; limits stay in the runtime
-	ProviderOptions json.RawMessage // profile provider_options; the runtime merges call overrides
+	// ProviderStorageDisabled mirrors the data policy of the profile. The
+	// adapter sends store=false and does not enable stateful vendor features
+	// (background mode, stored conversations, explicit caching).
+	ProviderStorageDisabled bool
+	Params                  json.RawMessage // profile config.params only; limits stay in the runtime
+	ProviderOptions         json.RawMessage // profile provider_options; the runtime merges call overrides
 }
 
 // Meta is vendor-side identity of one response, for telemetry and support.

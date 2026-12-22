@@ -19,7 +19,9 @@ const (
 type PartType int
 
 const (
-	PartText PartType = iota
+	// PartUnspecified is the zero value. An adapter rejects it.
+	PartUnspecified PartType = iota
+	PartText
 )
 
 // Part is one piece of message content.

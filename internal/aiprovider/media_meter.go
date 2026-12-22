@@ -5,14 +5,18 @@ import (
 	"time"
 )
 
-// PCMDurationMs is the duration of 16-bit mono little-endian PCM in milliseconds.
-// Zero rateHz or non-positive byteLen yields 0.
-func PCMDurationMs(byteLen int64, rateHz uint32) int64 {
+// PCMDuration is the duration of 16-bit mono little-endian PCM. Zero rateHz or
+// non-positive byteLen yields 0.
+func PCMDuration(byteLen int64, rateHz uint32) time.Duration {
 	if byteLen <= 0 || rateHz == 0 {
 		return 0
 	}
 
-	return byteLen * 1000 / (2 * int64(rateHz))
+	perSecond := 2 * int64(rateHz)
+
+	// Whole seconds apart from the rest, so a long session cannot overflow.
+	return time.Duration(byteLen/perSecond)*time.Second +
+		time.Duration(byteLen%perSecond)*time.Second/time.Duration(perSecond)
 }
 
 // MediaMeter accumulates adapter-measured realtime/TTS/STT audio durations and
@@ -27,7 +31,7 @@ type MediaMeter struct {
 	opened   time.Time
 }
 
-// NewMediaMeter starts the session clock. Zero rates make that side always 0 ms.
+// NewMediaMeter starts the session clock. Zero rates make that side always 0.
 func NewMediaMeter(inRateHz, outRateHz uint32) *MediaMeter {
 	return &MediaMeter{
 		inRate:  inRateHz,
@@ -58,8 +62,8 @@ func (m *MediaMeter) AddOut(pcm []byte) {
 	m.mu.Unlock()
 }
 
-// Snapshot returns AudioInMs, AudioOutMs, and SessionMs since NewMediaMeter.
-func (m *MediaMeter) Snapshot() (audioInMs, audioOutMs, sessionMs int64) {
+// Snapshot returns the audio durations and the session time since NewMediaMeter.
+func (m *MediaMeter) Snapshot() (audioIn, audioOut, session time.Duration) {
 	if m == nil {
 		return 0, 0, 0
 	}
@@ -72,7 +76,7 @@ func (m *MediaMeter) Snapshot() (audioInMs, audioOutMs, sessionMs int64) {
 	opened := m.opened
 	m.mu.Unlock()
 
-	return PCMDurationMs(inBytes, inRate),
-		PCMDurationMs(outBytes, outRate),
-		time.Since(opened).Milliseconds()
+	return PCMDuration(inBytes, inRate),
+		PCMDuration(outBytes, outRate),
+		time.Since(opened)
 }

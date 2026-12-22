@@ -17,21 +17,6 @@ func (timeoutError) Error() string   { return "boom" }
 func (timeoutError) Timeout() bool   { return true }
 func (timeoutError) Temporary() bool { return false }
 
-func TestMapCall_runsInspectBeforeStatus(t *testing.T) {
-	t.Parallel()
-
-	err := aiprovider.MapCall(http.StatusBadRequest, []byte("x"), nil, func(status int, body []byte) error {
-		if status != http.StatusBadRequest || string(body) != "x" {
-			t.Fatalf("inspect got %d %q", status, body)
-		}
-
-		return aiprovider.ErrContentFiltered
-	})
-	if !errors.Is(err, aiprovider.ErrContentFiltered) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestCheckEmbedCount(t *testing.T) {
 	t.Parallel()
 
@@ -49,46 +34,68 @@ func TestCheckEmbedCount(t *testing.T) {
 func TestMapStatus(t *testing.T) {
 	t.Parallel()
 
+	tests := map[int]error{
+		http.StatusOK:                    nil,
+		http.StatusNoContent:             nil,
+		http.StatusSwitchingProtocols:    nil,
+		http.StatusMultipleChoices:       aiprovider.ErrFailed,
+		http.StatusBadRequest:            aiprovider.ErrInvalidRequest,
+		http.StatusUnauthorized:          aiprovider.ErrAuthFailed,
+		http.StatusForbidden:             aiprovider.ErrAuthFailed,
+		http.StatusNotFound:              aiprovider.ErrModelNotFound,
+		http.StatusRequestTimeout:        aiprovider.ErrTimeout,
+		http.StatusConflict:              aiprovider.ErrFailed,
+		http.StatusRequestEntityTooLarge: aiprovider.ErrInvalidRequest,
+		http.StatusUnprocessableEntity:   aiprovider.ErrInvalidRequest,
+		http.StatusTooManyRequests:       aiprovider.ErrQuotaExceeded,
+		http.StatusInternalServerError:   aiprovider.ErrFailed,
+		http.StatusGatewayTimeout:        aiprovider.ErrTimeout,
+	}
+
+	for status, want := range tests {
+		got := aiprovider.MapStatus(status)
+		if (want == nil && got != nil) || !errors.Is(got, want) {
+			t.Errorf("MapStatus(%d) = %v, want %v", status, got, want)
+		}
+	}
+}
+
+func TestMapTransport(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
-		name      string
-		status    int
-		transport error
-		want      error
+		name string
+		err  error
+		want error
 	}{
-		{name: "ok", status: http.StatusOK},
-		{name: "no content", status: http.StatusNoContent},
-		{name: "switching protocols", status: http.StatusSwitchingProtocols},
-		{name: "multiple choices is not success", status: http.StatusMultipleChoices, want: aiprovider.ErrFailed},
-		{name: "too many requests", status: http.StatusTooManyRequests, want: aiprovider.ErrQuotaExceeded},
-		{name: "request timeout", status: http.StatusRequestTimeout, want: aiprovider.ErrTimeout},
-		{name: "gateway timeout", status: http.StatusGatewayTimeout, want: aiprovider.ErrTimeout},
-		{name: "server error", status: http.StatusInternalServerError, want: aiprovider.ErrFailed},
-		{name: "bad request is not safety", status: http.StatusBadRequest, want: aiprovider.ErrInvalidRequest},
-		{name: "unprocessable", status: http.StatusUnprocessableEntity, want: aiprovider.ErrInvalidRequest},
-		{name: "unauthorized", status: http.StatusUnauthorized, want: aiprovider.ErrAuthFailed},
-		{name: "forbidden", status: http.StatusForbidden, want: aiprovider.ErrAuthFailed},
-		{name: "deadline", transport: fmt.Errorf("dial: %w", context.DeadlineExceeded), want: aiprovider.ErrTimeout},
-		{name: "net timeout", transport: timeoutError{}, want: aiprovider.ErrTimeout},
-		{name: "word timeout is not a timeout", transport: errors.New("client timeout talking to upstream"), want: aiprovider.ErrFailed},
-		{name: "transport wins over status", status: http.StatusInternalServerError, transport: context.DeadlineExceeded, want: aiprovider.ErrTimeout},
+		{name: "nil"},
+		{name: "deadline", err: fmt.Errorf("dial: %w", context.DeadlineExceeded), want: aiprovider.ErrTimeout},
+		{name: "net timeout", err: timeoutError{}, want: aiprovider.ErrTimeout},
+		{name: "word timeout is not a timeout", err: errors.New("client timeout talking to upstream"), want: aiprovider.ErrFailed},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := aiprovider.MapStatus(tt.status, tt.transport)
-			if tt.want == nil {
-				if got != nil {
-					t.Errorf("MapStatus(%d, %v) = %v, want nil", tt.status, tt.transport, got)
-				}
-
-				return
-			}
-
-			if !errors.Is(got, tt.want) {
-				t.Errorf("errors.Is(MapStatus(%d, %v), %v) = false", tt.status, tt.transport, tt.want)
+			got := aiprovider.MapTransport(tt.err)
+			if (tt.want == nil && got != nil) || !errors.Is(got, tt.want) {
+				t.Errorf("MapTransport(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMapTransport_canceledIsNotAProviderFailure(t *testing.T) {
+	t.Parallel()
+
+	err := aiprovider.MapTransport(fmt.Errorf("post: %w", context.Canceled))
+
+	if !errors.Is(err, context.Canceled) || errors.Is(err, aiprovider.ErrFailed) {
+		t.Fatalf("err = %v, want context.Canceled only", err)
+	}
+
+	if aiprovider.Retryable(err) || aiprovider.Fallbackable(err) {
+		t.Error("nobody waits for a canceled call")
 	}
 }

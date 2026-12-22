@@ -1,14 +1,13 @@
-// Package registry maps (provider, tier, capability) to one adapter constructor.
+// Package registry maps a vendor surface (provider, tier) to the constructors
+// of its adapter.
 //
-// Adapters declare what they support in Adapter.Register. New builds the
-// registry once at startup and returns it read-only, so Resolve needs no lock.
+// An adapter is a struct with one constructor per capability. New builds the
+// registry once at startup and returns it read-only, so it needs no lock.
 package registry
 
 import (
 	"errors"
 	"fmt"
-	"reflect"
-	"strings"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
 )
@@ -16,8 +15,8 @@ import (
 // ErrUnsupported reports that the provider and tier do not offer the capability.
 var ErrUnsupported = errors.New("registry: capability not registered")
 
-// ErrDuplicate reports that the capability is already registered for the provider and tier.
-var ErrDuplicate = errors.New("registry: capability already registered")
+// ErrDuplicate reports two adapters for one provider and tier.
+var ErrDuplicate = errors.New("registry: adapter already registered")
 
 // UnsupportedError says which capability was asked of which vendor surface.
 // errors.Is(err, ErrUnsupported) is true for it.
@@ -35,100 +34,130 @@ func (e *UnsupportedError) Error() string {
 // Is makes errors.Is(err, ErrUnsupported) true.
 func (e *UnsupportedError) Is(target error) bool { return target == ErrUnsupported }
 
-// Adapter registers the capabilities of one vendor.
-type Adapter interface {
-	Register(r *Registrar)
+// Constructor binds Endpoint and Credential to one client of capability C.
+type Constructor[C any] func(aiprovider.Endpoint, aiprovider.Credential) (C, error)
+
+// Adapter is one vendor surface. A nil constructor means that the surface does
+// not offer the capability.
+type Adapter struct {
+	aiprovider.Descriptor
+
+	Models     Constructor[aiprovider.ModelsClient]
+	LLM        Constructor[aiprovider.LLMClient]
+	Embed      Constructor[aiprovider.EmbedClient]
+	Rerank     Constructor[aiprovider.RerankClient]
+	TTS        Constructor[aiprovider.TTSClient]
+	Transcribe Constructor[aiprovider.TranscribeClient]
+	STT        Constructor[aiprovider.STTClient]
+	Realtime   Constructor[aiprovider.RealtimeClient]
 }
 
-type key struct {
-	provider   string
-	tier       string
-	capability reflect.Type
-}
-
-func keyOf[C any](d aiprovider.Descriptor) key {
-	return key{
-		provider:   strings.ToLower(d.Provider),
-		tier:       strings.ToLower(string(d.Tier)),
-		capability: reflect.TypeFor[C](),
-	}
-}
-
-// Registrar collects registrations while the registry is being built.
-// It keeps the first error and New returns it.
-type Registrar struct {
-	m   map[key]any
-	err error
-}
-
-// Register adds a constructor of capability C for the descriptor.
-// Name C explicitly: Register[aiprovider.LLMClient](r, d, ctor). Without it Go
-// infers the concrete return type of ctor and Resolve would not find it.
-func Register[C any](r *Registrar, d aiprovider.Descriptor, ctor func(aiprovider.Endpoint, aiprovider.Credential) (C, error)) {
-	if r.err != nil {
-		return
-	}
-
-	if d.Provider == "" || d.Tier == "" {
-		r.err = errors.New("registry: descriptor requires provider and tier")
-
-		return
-	}
-
-	if ctor == nil {
-		r.err = fmt.Errorf("registry: nil constructor: provider=%q tier=%q", d.Provider, d.Tier)
-
-		return
-	}
-
-	k := keyOf[C](d)
-	if _, dup := r.m[k]; dup {
-		r.err = fmt.Errorf("%w: provider=%q tier=%q capability=%s",
-			ErrDuplicate, d.Provider, d.Tier, k.capability.Name())
-
-		return
-	}
-
-	r.m[k] = ctor
-}
-
-// Registry is read-only. It has no Register.
+// Registry is read-only.
 type Registry struct {
-	m map[key]any
+	m map[aiprovider.Descriptor]Adapter
 }
 
-// New builds a registry from adapters. It fails on an invalid or duplicate
-// registration.
+// New builds a registry. It fails on an adapter without a provider or a tier
+// and on two adapters for one vendor surface.
 func New(adapters ...Adapter) (*Registry, error) {
-	rr := &Registrar{m: make(map[key]any)}
+	m := make(map[aiprovider.Descriptor]Adapter, len(adapters))
 
 	for _, a := range adapters {
-		if a == nil {
-			return nil, errors.New("registry: nil adapter")
+		if a.Provider == "" || a.Tier == "" {
+			return nil, errors.New("registry: adapter requires provider and tier")
 		}
 
-		a.Register(rr)
-
-		if rr.err != nil {
-			return nil, rr.err
+		if _, dup := m[a.Descriptor]; dup {
+			return nil, fmt.Errorf("%w: provider=%q tier=%q", ErrDuplicate, a.Provider, a.Tier)
 		}
+
+		m[a.Descriptor] = a
 	}
 
-	return &Registry{m: rr.m}, nil
+	return &Registry{m: m}, nil
 }
 
-// Resolve binds endpoint and credential to one client of capability C.
-// It returns an *UnsupportedError when the vendor surface does not offer C.
-func Resolve[C any](r *Registry, d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (C, error) {
-	var zero C
+// Supports reports whether the vendor surface can serve a profile of type t,
+// without building a client. Use it to validate a profile when it is saved.
+func (r *Registry) Supports(d aiprovider.Descriptor, t aiprovider.CapabilityType) bool {
+	a := r.adapter(d)
 
+	switch t {
+	case aiprovider.CapabilityTypeLLM:
+		return a.LLM != nil
+	case aiprovider.CapabilityTypeTTS:
+		return a.TTS != nil
+	case aiprovider.CapabilityTypeSTT:
+		return a.STT != nil || a.Transcribe != nil
+	case aiprovider.CapabilityTypeEmbedding:
+		return a.Embed != nil
+	case aiprovider.CapabilityTypeRealtime:
+		return a.Realtime != nil
+	case aiprovider.CapabilityTypeReranker:
+		return a.Rerank != nil
+	default:
+		return false
+	}
+}
+
+// Models returns a client that lists the models of the vendor.
+func (r *Registry) Models(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.ModelsClient, error) {
+	return bind(r.adapter(d).Models, d, "ModelsClient", ep, cred)
+}
+
+// LLM returns a text generation client.
+func (r *Registry) LLM(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.LLMClient, error) {
+	return bind(r.adapter(d).LLM, d, "LLMClient", ep, cred)
+}
+
+// Embed returns an embedding client.
+func (r *Registry) Embed(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.EmbedClient, error) {
+	return bind(r.adapter(d).Embed, d, "EmbedClient", ep, cred)
+}
+
+// Rerank returns a rerank client.
+func (r *Registry) Rerank(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.RerankClient, error) {
+	return bind(r.adapter(d).Rerank, d, "RerankClient", ep, cred)
+}
+
+// TTS returns a speech synthesis client.
+func (r *Registry) TTS(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.TTSClient, error) {
+	return bind(r.adapter(d).TTS, d, "TTSClient", ep, cred)
+}
+
+// Transcribe returns a client that transcribes finished recordings.
+func (r *Registry) Transcribe(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.TranscribeClient, error) {
+	return bind(r.adapter(d).Transcribe, d, "TranscribeClient", ep, cred)
+}
+
+// STT returns a live speech recognition client.
+func (r *Registry) STT(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.STTClient, error) {
+	return bind(r.adapter(d).STT, d, "STTClient", ep, cred)
+}
+
+// Realtime returns a live duplex session client.
+func (r *Registry) Realtime(d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.RealtimeClient, error) {
+	return bind(r.adapter(d).Realtime, d, "RealtimeClient", ep, cred)
+}
+
+// adapter returns the zero Adapter, which offers nothing, for an unknown
+// surface or a nil registry.
+func (r *Registry) adapter(d aiprovider.Descriptor) Adapter {
 	if r == nil {
-		return zero, &UnsupportedError{Descriptor: d, Capability: reflect.TypeFor[C]().Name()}
+		return Adapter{}
 	}
 
-	ctor, ok := r.m[keyOf[C](d)].(func(aiprovider.Endpoint, aiprovider.Credential) (C, error))
-	if !ok {
-		return zero, &UnsupportedError{Descriptor: d, Capability: reflect.TypeFor[C]().Name()}
+	return r.m[d]
+}
+
+func bind[C any](
+	ctor Constructor[C], d aiprovider.Descriptor, capability string,
+	ep aiprovider.Endpoint, cred aiprovider.Credential,
+) (C, error) {
+	var zero C
+
+	if ctor == nil {
+		return zero, &UnsupportedError{Descriptor: d, Capability: capability}
 	}
 
 	c, err := ctor(ep, cred)
@@ -138,20 +167,8 @@ func Resolve[C any](r *Registry, d aiprovider.Descriptor, ep aiprovider.Endpoint
 
 	if any(c) == nil {
 		return zero, fmt.Errorf("registry: constructor returned a nil %s: provider=%q tier=%q",
-			reflect.TypeFor[C]().Name(), d.Provider, d.Tier)
+			capability, d.Provider, d.Tier)
 	}
 
 	return c, nil
-}
-
-// Supports reports whether the vendor surface offers capability C, without
-// building a client. Use it to validate a profile type when it is created.
-func Supports[C any](r *Registry, d aiprovider.Descriptor) bool {
-	if r == nil {
-		return false
-	}
-
-	_, ok := r.m[keyOf[C](d)]
-
-	return ok
 }

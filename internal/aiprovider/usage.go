@@ -1,8 +1,13 @@
 package aiprovider
 
-// BaseTokenUsage holds token counters shared by unary LLM and realtime sessions.
-// Zero means omitted or reported zero. Mapping rules: usage.md.
-type BaseTokenUsage struct {
+import "time"
+
+// TokenUsage is consumption counted in tokens: one unary LLM or Transcribe
+// call, or the token part of a realtime session. Zero means omitted or reported
+// zero. A vendor that bills audio time and reports nothing leaves a Transcribe
+// usage zero; the runtime meters the duration of the recording it supplied.
+// Mapping rules: usage.md.
+type TokenUsage struct {
 	// PromptTokens is the full processed input after vendor mapping (§5.3 / usage.md).
 	PromptTokens int64
 	// ResponseTokens is the vendor top-level output/completion count.
@@ -11,16 +16,10 @@ type BaseTokenUsage struct {
 	ThinkingTokens int64
 	// CachedReadTokens is prompt-cache hit/read (not write).
 	CachedReadTokens int64
+	// CacheWriteTokens is prompt-cache creation/write.
+	CacheWriteTokens int64
 	// ThoughtsOutsideResponse means ThinkingTokens are outside ResponseTokens (see usage.md).
 	ThoughtsOutsideResponse bool
-}
-
-// TokenUsage is consumption for one unary LLM Generate call.
-type TokenUsage struct {
-	BaseTokenUsage
-
-	// CacheWriteTokens is prompt-cache creation/write for this call.
-	CacheWriteTokens int64
 }
 
 // UnitsIn returns PromptTokens (full mapped input).
@@ -38,14 +37,14 @@ func (u TokenUsage) UnitsOut() int64 {
 
 // RealtimeUsage is session totals after Close. Tool payloads are Events, not fields.
 type RealtimeUsage struct {
-	BaseTokenUsage
+	Tokens TokenUsage
 
-	// AudioInMs is adapter-measured input audio duration in milliseconds.
-	AudioInMs int64
-	// AudioOutMs is adapter-measured output audio duration in milliseconds.
-	AudioOutMs int64
-	// SessionMs is wall time from Open to Close in milliseconds.
-	SessionMs int64
+	// AudioIn is adapter-measured input audio duration.
+	AudioIn time.Duration
+	// AudioOut is adapter-measured output audio duration.
+	AudioOut time.Duration
+	// Session is wall time from Open to Close.
+	Session time.Duration
 	// AudioInTokens is vendor-reported input audio tokens.
 	AudioInTokens int64
 	// AudioOutTokens is vendor-reported output audio tokens.
@@ -73,21 +72,14 @@ type RerankUsage struct {
 type TTSUsage struct {
 	// Characters is billed character count when reported.
 	Characters int64
-	// AudioOutMs is synthesized audio duration in milliseconds.
-	AudioOutMs int64
+	// AudioOut is synthesized audio duration.
+	AudioOut time.Duration
 }
 
 // STTUsage is consumption after STT session Close.
 type STTUsage struct {
-	// AudioInMs is input audio duration in milliseconds.
-	AudioInMs int64
-}
-
-// TranscribeUsage is consumption for one Transcribe call: the tokens the vendor
-// reports. A vendor that bills audio time and reports nothing leaves it zero;
-// the runtime meters the duration of the recording it supplied.
-type TranscribeUsage struct {
-	BaseTokenUsage
+	// AudioIn is input audio duration.
+	AudioIn time.Duration
 }
 
 // Usage is implemented by every usage type of this package.

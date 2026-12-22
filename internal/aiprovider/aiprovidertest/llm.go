@@ -1,5 +1,5 @@
-// Package fake provides an in-memory text-only LLM adapter for runtime tests.
-package fake
+// Package aiprovidertest provides test doubles of the provider port.
+package aiprovidertest
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
-// LLM is a registry.Adapter that registers a text-only LLM for one descriptor.
+// LLM is an in-memory text-only LLM for one descriptor.
 // Empty Provider means "fake", empty Tier means consumer, empty Text means "ok".
 type LLM struct {
 	Provider string
@@ -17,9 +17,7 @@ type LLM struct {
 	Text     string
 }
 
-var _ registry.Adapter = (*LLM)(nil)
-
-// Descriptor returns the vendor surface this fake covers.
+// Descriptor returns the vendor surface this double covers.
 func (a *LLM) Descriptor() aiprovider.Descriptor {
 	d := aiprovider.Descriptor{Provider: a.Provider, Tier: a.Tier}
 
@@ -34,17 +32,19 @@ func (a *LLM) Descriptor() aiprovider.Descriptor {
 	return d
 }
 
-// Register registers the LLM capability.
-func (a *LLM) Register(r *registry.Registrar) {
+// Adapter returns the registry entry of the double.
+func (a *LLM) Adapter() registry.Adapter {
 	text := a.Text
 	if text == "" {
 		text = "ok"
 	}
 
-	registry.Register[aiprovider.LLMClient](r, a.Descriptor(),
-		func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
+	return registry.Adapter{
+		Descriptor: a.Descriptor(),
+		LLM: func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
 			return llmClient{text: text}, nil
-		})
+		},
+	}
 }
 
 type llmClient struct {
@@ -64,9 +64,7 @@ func (c llmClient) response() aiprovider.LLMResponse {
 }
 
 func usage() aiprovider.TokenUsage {
-	return aiprovider.TokenUsage{
-		BaseTokenUsage: aiprovider.BaseTokenUsage{PromptTokens: 1},
-	}
+	return aiprovider.TokenUsage{PromptTokens: 1}
 }
 
 func (c llmClient) Generate(context.Context, aiprovider.LLMRequest) (aiprovider.LLMResponse, aiprovider.TokenUsage, error) {

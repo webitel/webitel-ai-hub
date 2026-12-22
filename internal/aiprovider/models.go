@@ -1,27 +1,30 @@
 package aiprovider
 
-// CapabilityType is what a model is for.
+// CapabilityType is what a model is for. The set and the names follow
+// CapabilityType in webitel.ai.v1.
 type CapabilityType string
 
 const (
 	CapabilityTypeLLM       CapabilityType = "llm"
+	CapabilityTypeTTS       CapabilityType = "tts"
+	CapabilityTypeSTT       CapabilityType = "stt"
 	CapabilityTypeEmbedding CapabilityType = "embedding"
-	CapabilityTypeReranker  CapabilityType = "reranker"
 	CapabilityTypeRealtime  CapabilityType = "realtime"
+	CapabilityTypeReranker  CapabilityType = "reranker"
 )
 
-// ModelInfo is one model the vendor offers to a credential.
-type ModelInfo struct {
-	// ID is the vendor model id, usable as Endpoint.EffectiveModel.
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name,omitempty"`
+// Model is one model the vendor offers to a credential.
+type Model struct {
+	// Name is the vendor model id, usable as Endpoint.ModelName.
+	Name        string
+	DisplayName string
 	// Types is derived from Operations. Empty means the vendor does not say, not
 	// that the model can do nothing.
-	Types []CapabilityType `json:"types,omitempty"`
+	Types []CapabilityType
 	// Operations are the vendor's own names of what the model supports.
-	Operations []string `json:"operations,omitempty"`
+	Operations []string
 	// InputTokenLimit and OutputTokenLimit are 0 when the vendor does not report them.
-	InputTokenLimit  int  `json:"input_token_limit,omitempty"`
-	OutputTokenLimit int  `json:"output_token_limit,omitempty"`
-	Deprecated       bool `json:"deprecated,omitempty"`
+	InputTokenLimit  int
+	OutputTokenLimit int
+	Deprecated       bool
 }

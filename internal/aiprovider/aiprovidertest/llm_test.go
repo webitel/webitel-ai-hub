@@ -1,4 +1,4 @@
-package fake_test
+package aiprovidertest_test
 
 import (
 	"context"
@@ -7,21 +7,21 @@ import (
 	"testing"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
-	"github.com/webitel/webitel-ai-hub/internal/aiprovider/fake"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/aiprovidertest"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
-func resolve(t *testing.T, a *fake.LLM) aiprovider.LLMClient {
+func resolve(t *testing.T, a *aiprovidertest.LLM) aiprovider.LLMClient {
 	t.Helper()
 
-	r, err := registry.New(a)
+	r, err := registry.New(a.Adapter())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
-	llm, err := registry.Resolve[aiprovider.LLMClient](r, a.Descriptor(), aiprovider.Endpoint{}, aiprovider.Credential{})
+	llm, err := r.LLM(a.Descriptor(), aiprovider.Endpoint{}, aiprovider.Credential{})
 	if err != nil {
-		t.Fatalf("Resolve: %v", err)
+		t.Fatalf("LLM: %v", err)
 	}
 
 	return llm
@@ -30,7 +30,7 @@ func resolve(t *testing.T, a *fake.LLM) aiprovider.LLMClient {
 func TestGenerateDefaults(t *testing.T) {
 	t.Parallel()
 
-	llm := resolve(t, &fake.LLM{})
+	llm := resolve(t, &aiprovidertest.LLM{})
 
 	resp, usage, err := llm.Generate(context.Background(), aiprovider.LLMRequest{})
 	if err != nil {
@@ -53,7 +53,7 @@ func TestGenerateDefaults(t *testing.T) {
 func TestStreamEndsWithCompletedThenEOF(t *testing.T) {
 	t.Parallel()
 
-	llm := resolve(t, &fake.LLM{Text: "hi"})
+	llm := resolve(t, &aiprovidertest.LLM{Text: "hi"})
 
 	st, err := llm.Stream(context.Background(), aiprovider.LLMRequest{})
 	if err != nil {
@@ -80,7 +80,7 @@ func TestStreamEndsWithCompletedThenEOF(t *testing.T) {
 func TestStreamHonorsCancelledContext(t *testing.T) {
 	t.Parallel()
 
-	llm := resolve(t, &fake.LLM{})
+	llm := resolve(t, &aiprovidertest.LLM{})
 
 	st, err := llm.Stream(context.Background(), aiprovider.LLMRequest{})
 	if err != nil {

@@ -7,15 +7,11 @@ import (
 	"testing"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
-	"github.com/webitel/webitel-ai-hub/internal/aiprovider/fake"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/aiprovidertest"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
 var consumerFake = aiprovider.Descriptor{Provider: "fake", Tier: aiprovider.TierConsumer}
-
-type adapterFunc func(*registry.Registrar)
-
-func (f adapterFunc) Register(r *registry.Registrar) { f(r) }
 
 type stubLLM struct{}
 
@@ -38,28 +34,11 @@ func newRegistry(t *testing.T, adapters ...registry.Adapter) *registry.Registry 
 	return r
 }
 
-func TestResolveReturnsBoundClient(t *testing.T) {
-	t.Parallel()
-
-	r := newRegistry(t, &fake.LLM{Provider: "Fake", Text: "hi"})
-
-	// Lookup ignores case of provider and tier.
-	d := aiprovider.Descriptor{Provider: "FAKE", Tier: "Consumer"}
-
-	llm, err := registry.Resolve[aiprovider.LLMClient](r, d, aiprovider.Endpoint{}, aiprovider.Credential{})
-	if err != nil {
-		t.Fatalf("Resolve: %v", err)
-	}
-
-	resp, _, err := llm.Generate(context.Background(), aiprovider.LLMRequest{})
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-
-	if got := resp.Message.Text(); got != "hi" {
-		t.Fatalf("text = %q", got)
-	}
+func llmAdapter(ctor registry.Constructor[aiprovider.LLMClient]) registry.Adapter {
+	return registry.Adapter{Descriptor: consumerFake, LLM: ctor}
 }
+
+func fakeAdapter() registry.Adapter { return (&aiprovidertest.LLM{}).Adapter() }
 
 func TestEndpointAndCredentialReachConstructor(t *testing.T) {
 	t.Parallel()
@@ -69,56 +48,65 @@ func TestEndpointAndCredentialReachConstructor(t *testing.T) {
 		gotCred aiprovider.Credential
 	)
 
-	r := newRegistry(t, adapterFunc(func(rr *registry.Registrar) {
-		registry.Register[aiprovider.LLMClient](rr, consumerFake,
-			func(ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.LLMClient, error) {
-				gotEP, gotCred = ep, cred
+	r := newRegistry(t, llmAdapter(func(ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.LLMClient, error) {
+		gotEP, gotCred = ep, cred
 
-				return stubLLM{}, nil
-			})
+		return stubLLM{}, nil
 	}))
 
-	ep := aiprovider.Endpoint{EffectiveModel: "m1", Region: "eu", ZeroRetention: true}
-	cred := aiprovider.Credential{Type: aiprovider.CredentialBearer, Secret: "tok"}
+	ep := aiprovider.Endpoint{ModelName: "m1", Region: "eu", ProviderStorageDisabled: true}
+	cred := aiprovider.NewCredential(aiprovider.CredentialBearer, "tok")
 
-	if _, err := registry.Resolve[aiprovider.LLMClient](r, consumerFake, ep, cred); err != nil {
-		t.Fatalf("Resolve: %v", err)
+	if _, err := r.LLM(consumerFake, ep, cred); err != nil {
+		t.Fatalf("LLM: %v", err)
 	}
 
-	if gotEP.EffectiveModel != "m1" || gotEP.Region != "eu" || !gotEP.ZeroRetention {
+	if gotEP.ModelName != "m1" || gotEP.Region != "eu" || !gotEP.ProviderStorageDisabled {
 		t.Fatalf("endpoint = %+v", gotEP)
 	}
 
-	if gotCred != cred {
-		t.Fatalf("credential = %+v", gotCred)
+	if gotCred.Type != aiprovider.CredentialBearer || gotCred.Secret() != "tok" {
+		t.Fatalf("credential type = %v", gotCred.Type)
 	}
 }
 
 func TestSupports(t *testing.T) {
 	t.Parallel()
 
-	r := newRegistry(t, &fake.LLM{})
+	r := newRegistry(t, fakeAdapter())
 
-	if !registry.Supports[aiprovider.LLMClient](r, consumerFake) {
+	if !r.Supports(consumerFake, aiprovider.CapabilityTypeLLM) {
 		t.Fatal("LLM must be supported")
 	}
 
-	if registry.Supports[aiprovider.EmbedClient](r, consumerFake) {
+	if r.Supports(consumerFake, aiprovider.CapabilityTypeEmbedding) {
 		t.Fatal("embed must not be supported")
 	}
 
 	enterprise := aiprovider.Descriptor{Provider: "fake", Tier: aiprovider.TierEnterprise}
-	if registry.Supports[aiprovider.LLMClient](r, enterprise) {
+	if r.Supports(enterprise, aiprovider.CapabilityTypeLLM) {
 		t.Fatal("enterprise tier was never registered")
 	}
 }
 
-func TestResolveUnsupported(t *testing.T) {
+// Provider and tier come from the database under a CHECK, so another case is a
+// bug that must show.
+func TestLookupIsCaseSensitive(t *testing.T) {
 	t.Parallel()
 
-	r := newRegistry(t, &fake.LLM{})
+	r := newRegistry(t, fakeAdapter())
 
-	_, err := registry.Resolve[aiprovider.EmbedClient](r, consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
+	if r.Supports(aiprovider.Descriptor{Provider: "FAKE", Tier: "Consumer"}, aiprovider.CapabilityTypeLLM) {
+		t.Fatal("lookup ignored the case")
+	}
+}
+
+func TestUnsupported(t *testing.T) {
+	t.Parallel()
+
+	r := newRegistry(t, fakeAdapter())
+
+	_, err := r.Embed(consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
 	if !errors.Is(err, registry.ErrUnsupported) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}
@@ -136,12 +124,13 @@ func TestResolveUnsupported(t *testing.T) {
 func TestNilRegistry(t *testing.T) {
 	t.Parallel()
 
-	_, err := registry.Resolve[aiprovider.LLMClient](nil, consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
-	if !errors.Is(err, registry.ErrUnsupported) {
+	var r *registry.Registry
+
+	if _, err := r.LLM(consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{}); !errors.Is(err, registry.ErrUnsupported) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}
 
-	if registry.Supports[aiprovider.LLMClient](nil, consumerFake) {
+	if r.Supports(consumerFake, aiprovider.CapabilityTypeLLM) {
 		t.Fatal("nil registry supports nothing")
 	}
 }
@@ -149,80 +138,47 @@ func TestNilRegistry(t *testing.T) {
 func TestNewRejectsDuplicate(t *testing.T) {
 	t.Parallel()
 
-	_, err := registry.New(&fake.LLM{}, &fake.LLM{})
+	_, err := registry.New(fakeAdapter(), fakeAdapter())
 	if !errors.Is(err, registry.ErrDuplicate) {
 		t.Fatalf("err = %v, want ErrDuplicate", err)
 	}
 }
 
-func TestNewRejectsBadRegistrations(t *testing.T) {
+func TestNewRejectsIncompleteDescriptor(t *testing.T) {
 	t.Parallel()
 
-	okCtor := func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
-		return stubLLM{}, nil
-	}
-
-	tests := []struct {
-		name    string
-		adapter registry.Adapter
-	}{
-		{name: "nil adapter", adapter: nil},
-		{
-			name: "empty descriptor",
-			adapter: adapterFunc(func(rr *registry.Registrar) {
-				registry.Register[aiprovider.LLMClient](rr, aiprovider.Descriptor{}, okCtor)
-			}),
-		},
-		{
-			name: "nil constructor",
-			adapter: adapterFunc(func(rr *registry.Registrar) {
-				registry.Register[aiprovider.LLMClient](rr, consumerFake, nil)
-			}),
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if _, err := registry.New(tc.adapter); err == nil {
-				t.Fatal("New succeeded")
-			}
-		})
+	for _, d := range []aiprovider.Descriptor{{}, {Provider: "fake"}, {Tier: aiprovider.TierConsumer}} {
+		if _, err := registry.New(registry.Adapter{Descriptor: d}); err == nil {
+			t.Errorf("New accepted %+v", d)
+		}
 	}
 }
 
-func TestResolvePropagatesConstructorFailure(t *testing.T) {
+func TestConstructorFailureIsReturned(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("bad region")
 
-	r := newRegistry(t, adapterFunc(func(rr *registry.Registrar) {
-		registry.Register[aiprovider.LLMClient](rr, consumerFake,
-			func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
-				return nil, boom
-			})
+	r := newRegistry(t, llmAdapter(func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
+		return nil, boom
 	}))
 
-	_, err := registry.Resolve[aiprovider.LLMClient](r, consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
+	_, err := r.LLM(consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want constructor error", err)
 	}
 }
 
-func TestResolveRejectsNilClient(t *testing.T) {
+func TestNilClientIsRejected(t *testing.T) {
 	t.Parallel()
 
-	r := newRegistry(t, adapterFunc(func(rr *registry.Registrar) {
-		registry.Register[aiprovider.LLMClient](rr, consumerFake,
-			func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
-				var none aiprovider.LLMClient
+	r := newRegistry(t, llmAdapter(func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
+		var none aiprovider.LLMClient
 
-				return none, nil
-			})
+		return none, nil
 	}))
 
-	_, err := registry.Resolve[aiprovider.LLMClient](r, consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
+	_, err := r.LLM(consumerFake, aiprovider.Endpoint{}, aiprovider.Credential{})
 	if err == nil || !strings.Contains(err.Error(), "nil") {
 		t.Fatalf("err = %v, want nil-client error", err)
 	}

@@ -2,6 +2,7 @@ package aiprovider_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
 )
@@ -17,22 +18,18 @@ func TestTokenUsageUnitsOut(t *testing.T) {
 		{
 			name: "openai_style_thinking_inside_response",
 			u: aiprovider.TokenUsage{
-				BaseTokenUsage: aiprovider.BaseTokenUsage{
-					ResponseTokens:          100,
-					ThinkingTokens:          40,
-					ThoughtsOutsideResponse: false,
-				},
+				ResponseTokens:          100,
+				ThinkingTokens:          40,
+				ThoughtsOutsideResponse: false,
 			},
 			want: 100,
 		},
 		{
 			name: "gemini_style_thinking_outside_response",
 			u: aiprovider.TokenUsage{
-				BaseTokenUsage: aiprovider.BaseTokenUsage{
-					ResponseTokens:          4,
-					ThinkingTokens:          7,
-					ThoughtsOutsideResponse: true,
-				},
+				ResponseTokens:          4,
+				ThinkingTokens:          7,
+				ThoughtsOutsideResponse: true,
 			},
 			want: 11,
 		},
@@ -62,13 +59,13 @@ func TestEveryUsageTypeFitsAnEvent(t *testing.T) {
 		aiprovider.EmbedUsage{},
 		aiprovider.RerankUsage{},
 		aiprovider.TTSUsage{},
-		aiprovider.STTUsage{AudioInMs: 10},
+		aiprovider.STTUsage{AudioIn: time.Second},
 	}
 
 	ev := aiprovider.Event{Type: aiprovider.EventUsage, Usage: usages[len(usages)-1]}
 
 	stt, ok := ev.Usage.(aiprovider.STTUsage)
-	if !ok || stt.AudioInMs != 10 {
+	if !ok || stt.AudioIn != time.Second {
 		t.Fatalf("usage = %#v", ev.Usage)
 	}
 }

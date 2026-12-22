@@ -7,17 +7,17 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
 )
 
-func TestPCMDurationMs(t *testing.T) {
+func TestPCMDuration(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name    string
 		byteLen int64
 		rateHz  uint32
-		want    int64
+		want    time.Duration
 	}{
-		{name: "one_second_16k", byteLen: 16000 * 2, rateHz: 16000, want: 1000},
-		{name: "half_second_24k", byteLen: 24000, rateHz: 24000, want: 500},
+		{name: "one_second_16k", byteLen: 16000 * 2, rateHz: 16000, want: time.Second},
+		{name: "half_second_24k", byteLen: 24000, rateHz: 24000, want: 500 * time.Millisecond},
 		{name: "zero_rate", byteLen: 100, rateHz: 0, want: 0},
 		{name: "zero_bytes", byteLen: 0, rateHz: 16000, want: 0},
 		{name: "negative_bytes", byteLen: -2, rateHz: 16000, want: 0},
@@ -27,8 +27,8 @@ func TestPCMDurationMs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := aiprovider.PCMDurationMs(tt.byteLen, tt.rateHz); got != tt.want {
-				t.Fatalf("PCMDurationMs(%d, %d) = %d, want %d", tt.byteLen, tt.rateHz, got, tt.want)
+			if got := aiprovider.PCMDuration(tt.byteLen, tt.rateHz); got != tt.want {
+				t.Fatalf("PCMDuration(%d, %d) = %v, want %v", tt.byteLen, tt.rateHz, got, tt.want)
 			}
 		})
 	}
@@ -42,16 +42,16 @@ func TestMediaMeter_accumulatesAndSession(t *testing.T) {
 	m.AddOut(make([]byte, 48000)) // 1s @ 24 kHz
 	time.Sleep(20 * time.Millisecond)
 
-	inMs, outMs, sessionMs := m.Snapshot()
-	if inMs != 1000 {
-		t.Fatalf("AudioInMs = %d, want 1000", inMs)
+	in, out, session := m.Snapshot()
+	if in != time.Second {
+		t.Fatalf("AudioIn = %v, want 1s", in)
 	}
 
-	if outMs != 1000 {
-		t.Fatalf("AudioOutMs = %d, want 1000", outMs)
+	if out != time.Second {
+		t.Fatalf("AudioOut = %v, want 1s", out)
 	}
 
-	if sessionMs < 15 {
-		t.Fatalf("SessionMs = %d, want >= 15", sessionMs)
+	if session < 15*time.Millisecond {
+		t.Fatalf("Session = %v, want >= 15ms", session)
 	}
 }

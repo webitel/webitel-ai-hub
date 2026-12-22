@@ -91,8 +91,8 @@ func TestBatched_LaterFailureKeepsResultsAndUsage(t *testing.T) {
 		t.Fatalf("err = %v, want PartialEmbedError wrapping ErrQuotaExceeded", err)
 	}
 
-	if partial.Done != 4 || partial.Total != 5 || len(partial.Vectors) != 4 || len(got.Vectors) != 0 {
-		t.Errorf("partial = %d of %d, response vectors = %d", partial.Done, partial.Total, len(got.Vectors))
+	if partial.Total != 5 || len(partial.Vectors) != 4 || len(got.Vectors) != 0 {
+		t.Errorf("partial = %d of %d, response vectors = %d", len(partial.Vectors), partial.Total, len(got.Vectors))
 	}
 
 	if usage.Tokens != 20 || usage.Chunks != 4 {
@@ -121,6 +121,20 @@ func TestBatched_ShortAnswerIsAFailure(t *testing.T) {
 
 	if usage.Tokens != 10 {
 		t.Errorf("usage = %+v, want the tokens of the answered call", usage)
+	}
+}
+
+func TestBatched_ShortSingleCallIsAFailure(t *testing.T) {
+	t.Parallel()
+
+	got, usage, err := aiprovider.Batched(&partEmbedder{short: true}, aiprovider.BatchLimits{}).
+		Embed(t.Context(), aiprovider.EmbedRequest{Inputs: fiveInputs})
+	if !errors.Is(err, aiprovider.ErrFailed) || len(got.Vectors) != 0 {
+		t.Errorf("err = %v, vectors = %d, want ErrFailed and none", err, len(got.Vectors))
+	}
+
+	if usage.Tokens != 10 {
+		t.Errorf("usage = %+v, want the tokens of the call", usage)
 	}
 }
 
@@ -184,7 +198,7 @@ func TestBatched_ParallelFailureKeepsFinishedParts(t *testing.T) {
 		indexes = append(indexes, v.Index)
 	}
 
-	if !slices.Equal(indexes, []int{0, 1, 4}) || partial.Done != 3 || usage.Tokens != 20 {
-		t.Errorf("indexes = %v, done = %d, usage = %+v", indexes, partial.Done, usage)
+	if !slices.Equal(indexes, []int{0, 1, 4}) || usage.Tokens != 20 {
+		t.Errorf("indexes = %v, usage = %+v", indexes, usage)
 	}
 }

@@ -24,6 +24,7 @@ func TestRetryableAndFallbackable(t *testing.T) {
 		{name: "timeout", err: aiprovider.ErrTimeout, retryable: true, fallbackable: true},
 		{name: "failed wrapped", err: fmt.Errorf("gemini: %w", aiprovider.Failed(cause)), retryable: true, fallbackable: true},
 		{name: "auth failed", err: aiprovider.AuthFailed(cause), fallbackable: true},
+		{name: "model not found", err: aiprovider.ModelNotFound(cause), fallbackable: true},
 		{name: "context length", err: aiprovider.ContextLength(cause), fallbackable: true},
 		{name: "invalid request", err: aiprovider.InvalidRequest(cause)},
 		{name: "content filtered", err: aiprovider.ContentFiltered(cause)},

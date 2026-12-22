@@ -11,11 +11,12 @@ func Retryable(err error) bool {
 }
 
 // Fallbackable reports a failure another profile may avoid: a retryable one, a
-// credential the vendor rejected, or a request that overflowed this model's
-// context window. A bad request or filtered content would fail the same way on
+// credential the vendor rejected, a model it does not have, or a request that
+// overflowed this model's context window. A bad request or filtered content would fail the same way on
 // the fallback, so they are not fallbackable.
 func Fallbackable(err error) bool {
 	return Retryable(err) ||
 		errors.Is(err, ErrAuthFailed) ||
+		errors.Is(err, ErrModelNotFound) ||
 		errors.Is(err, ErrContextLength)
 }

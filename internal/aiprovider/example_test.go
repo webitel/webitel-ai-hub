@@ -6,21 +6,21 @@ import (
 	"fmt"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
-	"github.com/webitel/webitel-ai-hub/internal/aiprovider/fake"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/aiprovidertest"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
 // The README "Quick start" section shows this code. Keep them in step: this
 // test is what proves the README snippet compiles and runs.
 func Example_resolveAndCall() {
-	reg, err := registry.New(&fake.LLM{Text: "hello"})
+	reg, err := registry.New((&aiprovidertest.LLM{Text: "hello"}).Adapter())
 	if err != nil {
 		panic(err)
 	}
 
-	llm, err := registry.Resolve[aiprovider.LLMClient](reg,
+	llm, err := reg.LLM(
 		aiprovider.Descriptor{Provider: "fake", Tier: aiprovider.TierConsumer},
-		aiprovider.Endpoint{EffectiveModel: "any"},
+		aiprovider.Endpoint{ModelName: "any"},
 		aiprovider.Credential{Type: aiprovider.CredentialNone},
 	)
 	if err != nil {
@@ -46,29 +46,25 @@ func Example_resolveAndCall() {
 var errEcho = errors.New("echo is an example adapter")
 
 // echo is the adapter of the README "Write an adapter" section.
-type echo struct{}
-
-func (echo) Register(r *registry.Registrar) {
-	d := aiprovider.Descriptor{Provider: "echo", Tier: aiprovider.TierConsumer}
-
-	// Name the capability type: without it Go infers the concrete return type
-	// of the constructor and Resolve would not find it.
-	registry.Register[aiprovider.LLMClient](r, d,
-		func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
+func echo() registry.Adapter {
+	return registry.Adapter{
+		Descriptor: aiprovider.Descriptor{Provider: "echo", Tier: aiprovider.TierConsumer},
+		LLM: func(aiprovider.Endpoint, aiprovider.Credential) (aiprovider.LLMClient, error) {
 			return nil, errEcho // a real adapter returns its client here
-		})
+		},
+	}
 }
 
 func Example_register() {
-	reg, err := registry.New(echo{})
+	reg, err := registry.New(echo())
 	if err != nil {
 		panic(err)
 	}
 
 	d := aiprovider.Descriptor{Provider: "echo", Tier: aiprovider.TierConsumer}
 
-	fmt.Println(registry.Supports[aiprovider.LLMClient](reg, d))
-	fmt.Println(registry.Supports[aiprovider.EmbedClient](reg, d))
+	fmt.Println(reg.Supports(d, aiprovider.CapabilityTypeLLM))
+	fmt.Println(reg.Supports(d, aiprovider.CapabilityTypeEmbedding))
 	// Output:
 	// true
 	// false
