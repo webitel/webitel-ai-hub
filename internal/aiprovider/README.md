@@ -7,7 +7,8 @@ The vendor port of the on-box Hub runtime. Hub code never calls a vendor from `s
 An adapter is a struct with one constructor per capability. The runtime asks the registry for a client bound to one call, then calls it.
 
 ```go
-reg, err := registry.New(gemini.Consumer(), cohere.Consumer()) // once, at startup
+// hc is the *http.Client of go-kit httpclient, built with an egress policy.
+reg, err := registry.New(gemini.Consumer(hc), cohere.Consumer(hc)) // once, at startup
 
 llm, err := reg.LLM(
     aiprovider.Descriptor{Provider: "gemini", Tier: aiprovider.TierConsumer},
@@ -56,10 +57,12 @@ A vendor surface that does not offer a capability returns `*registry.Unsupported
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gemini` | consumer | yes | yes | yes | - | yes | - | - | yes |
 | `gemini` | enterprise | yes | yes | yes | - | yes | - | - | yes |
-| `cohere` | consumer | yes | yes | yes | yes | - | yes | - | - |
-| `cohere` | enterprise | yes | yes | yes | yes | - | yes | - | - |
+| `cohere` | consumer | yes | yes | yes | yes | - | - | - | - |
+| `cohere` | enterprise | yes | yes | yes | yes | - | - | - | - |
 
-No adapter offers `STTClient` yet.
+No adapter offers `TranscribeClient` or `STTClient` yet.
+
+Cohere has no request parameter that turns provider storage off, so its consumer tier refuses a call with `ProviderStorageDisabled`.
 
 ## Who does what
 

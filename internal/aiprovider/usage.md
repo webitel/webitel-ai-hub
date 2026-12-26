@@ -23,7 +23,7 @@ Tags: **impl** — the adapter exists and fills these fields. **planned** — no
 | tts | impl | — | planned | — | planned |
 | stt | planned | planned | planned | — | planned |
 | realtime | impl | — | planned | — | — |
-| transcribe | — | impl (usage empty) | — | — | — |
+| transcribe | — | planned | — | — | — |
 
 Checked against the vendor docs on 2026-12-14 (Cohere v2 reference and pricing pages, Gemini API and Agent Platform references). Live check: no mapping here is recorded as checked against a live vendor response.
 
@@ -52,7 +52,7 @@ Not settled by the docs; each needs a decision or a live response.
 | tts | [`TTSUsage`](usage.go) | `Speech.Usage` after EOF | gemini |
 | stt | [`STTUsage`](usage.go) | `STTSession.Usage` after Close | — (planned) |
 | realtime | [`RealtimeUsage`](usage.go) (tokens in `Tokens`) | `RealtimeSession.Usage` after Close | gemini |
-| transcribe | [`TokenUsage`](usage.go) | `Transcribe` | cohere (usage empty) |
+| transcribe | [`TokenUsage`](usage.go) | `Transcribe` | — (planned) |
 
 `TokenUsage.UnitsIn` / `UnitsOut`: full mapped input; output adds `ThinkingTokens` when `ThoughtsOutsideResponse` is true (Gemini).
 
@@ -131,7 +131,7 @@ No adapter implements the `stt` kind yet: every column is **planned**.
 
 ## Transcribe — `TokenUsage`
 
-`cohere` *(impl)* leaves the usage empty; the runtime meters the duration of the recording it supplied. The Cohere response carries the audio duration, but Cohere Transcribe is priced per hour-instance, so the adapter ignores it. No other vendor mapped yet (**planned**).
+No adapter implements the `transcribe` kind yet. `cohere` *(planned)* leaves the usage empty; the runtime meters the duration of the recording it supplied. The Cohere response carries the audio duration, but Cohere Transcribe is priced per hour-instance, so an adapter ignores it. No other vendor mapped yet (**planned**).
 
 ---
 
