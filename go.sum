@@ -279,8 +279,8 @@ github.com/webitel/webitel-go-kit/infra/pgw/fx v0.2.0 h1:sXEf7daHofTbrwBUrkQDkAP
 github.com/webitel/webitel-go-kit/infra/pgw/fx v0.2.0/go.mod h1:9vdUnBcfFhSvP6BjsaamXUjLKElN/p/dfmpmimF6dik=
 github.com/webitel/webitel-go-kit/infra/transport v0.1.1 h1:aVI/V5jmEe8TBvMRxuiVbOM9fQmgr/+gJd8N5fkPIMA=
 github.com/webitel/webitel-go-kit/infra/transport v0.1.1/go.mod h1:kjN/sG2otvopUiUpde6Dq8zVU5MvOFBEE5ZbYLXKvSo=
-github.com/webitel/webitel-go-kit/pkg/errors v0.2.0 h1:VKR8Hk1e/9QhTvL6+8iidx5vEG8qhJ8rbSWELR5EG00=
-github.com/webitel/webitel-go-kit/pkg/errors v0.2.0/go.mod h1:v6cQFLuiwx6vHJuRo+TNi7qMEg3iymI1isoG0eKLW1E=
+github.com/webitel/webitel-go-kit/pkg/errors v0.3.0 h1:ILy1whDZ9x981jAfMNH6KJBl04J+PuTd4XjszMyGSAc=
+github.com/webitel/webitel-go-kit/pkg/errors v0.3.0/go.mod h1:PWJiCThg0PDOfA1RuIjt3IJqDsXTcQVwuORSAnRpHfE=
 github.com/webitel/webitel-go-kit/pkg/hostaddr v0.1.0 h1:EifVZJ7FbtlBonDlQzyPIMW8ja8VSzop6SDhIx1GCL4=
 github.com/webitel/webitel-go-kit/pkg/hostaddr v0.1.0/go.mod h1:dwUg3lSRmx30tg7/OyceBBgs5AQlUHTpoa3npq+COsY=
 github.com/webitel/webitel-go-kit/pkg/interceptors v0.2.0 h1:y2g57JtWld7O0ZR6vkfAJ/vYJYc7P9EDX2YNuXnuMqk=
