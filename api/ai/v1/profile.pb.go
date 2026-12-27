@@ -314,7 +314,8 @@ type Profile struct {
 	// Must be active, in the same domain, of the same type, with a data_policy not weaker than this profile's.
 	// Fallback depth is one level. A violation returns FAILED_PRECONDITION.
 	FallbackProfile *_go.UUIDLookup `protobuf:"bytes,10,opt,name=fallback_profile,json=fallbackProfile,proto3" json:"fallback_profile,omitempty"`
-	// Provider-neutral model parameters, mapped by the adapter to the provider's API: llm: temperature, max_output_tokens; tts: voice, language.
+	// Provider-neutral model parameters, mapped by the adapter to the provider's API: llm: temperature, max_output_tokens; tts: voice, language; realtime: voice, language,
+	// temperature, max_output_tokens, prefix_padding_ms, silence_duration_ms, allow_interruption.
 	// Anything else provider-specific goes to provider_options.
 	Params *structpb.Struct `protobuf:"bytes,11,opt,name=params,proto3" json:"params,omitempty"`
 	// Runtime limits enforced by the service.
