@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	aiv1 "github.com/webitel/webitel-ai-hub/api/ai/v1"
 )
 
 // Tier values of ai/v1 that the service rules refer to.
 const (
-	TierConsumer   int16 = 1
-	TierEnterprise int16 = 2
+	TierConsumer   = int16(aiv1.Tier_TIER_CONSUMER)
+	TierEnterprise = int16(aiv1.Tier_TIER_ENTERPRISE)
 )
 
 // CredentialsType is the kind of credentials, stored in the "type" key.
@@ -38,7 +40,8 @@ type Credentials struct {
 //
 // Tier and Mode hold the numbers of the ai/v1 enums Tier and ConnectionMode.
 // Credentials is nil when the connection has no authentication. EncryptedSecret
-// is write-only: store reads never populate it, SecretSet tells whether one is stored.
+// is filled only by the read that serves provider calls (GetSealed); after any
+// other read SecretSet tells whether a secret is stored.
 type Connection struct {
 	ID              uuid.UUID    `db:"id"`
 	DomainID        int64        `db:"domain_id"`

@@ -1,11 +1,13 @@
 package grpc_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -50,6 +52,12 @@ type prefixCipher struct{}
 
 func (prefixCipher) Encrypt(_ context.Context, data []byte) ([]byte, error) {
 	return append([]byte("sealed:"), data...), nil
+}
+
+func (prefixCipher) Decrypt(_ context.Context, sealed []byte) ([]byte, bool, error) {
+	secret, ok := bytes.CutPrefix(sealed, []byte("sealed:"))
+
+	return secret, ok, nil
 }
 
 func TestMain(m *testing.M) {
@@ -122,11 +130,20 @@ func startAPI(dsn string) (func(), error) {
 		return nil, err
 	}
 
+	adapters, err := newVendor(db)
+	if err != nil {
+		return nil, err
+	}
+
+	models := postgres.NewModelStore(pool)
+	probe := service.NewModelProbe(connections, models,
+		service.NewConnector(prefixCipher{}, nil), adapters, slog.New(slog.DiscardHandler))
+
 	api = &testAPI{
 		db:          db,
 		connections: handler.NewConnectionServer(service.NewConnectionService(connections, prefixCipher{})),
-		profiles:    handler.NewProfileServer(service.NewProfileService(profiles)),
-		models:      handler.NewModelServer(service.NewModelService(postgres.NewModelStore(pool))),
+		profiles:    handler.NewProfileServer(service.NewProfileService(profiles, probe)),
+		models:      handler.NewModelServer(service.NewModelService(models)),
 	}
 
 	return func() {

@@ -48,6 +48,8 @@ type ModelFilter struct {
 type ConnectionStore interface {
 	List(ctx context.Context, domainID int64, filter ConnectionFilter, page Page) ([]*model.Connection, bool, error)
 	Get(ctx context.Context, domainID int64, id uuid.UUID) (*model.Connection, error)
+	// GetSealed is Get with EncryptedSecret, for a call to the provider.
+	GetSealed(ctx context.Context, domainID int64, id uuid.UUID) (*model.Connection, error)
 	Create(ctx context.Context, conn *model.Connection) (*model.Connection, error)
 	// Update locks the connection, applies change to it and saves the result.
 	// A nil EncryptedSecret keeps the stored secret.

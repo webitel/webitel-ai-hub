@@ -90,6 +90,31 @@ func (s *ConnectionStore) Get(ctx context.Context, domainID int64, id uuid.UUID)
 	return getConnection(ctx, pool, domainID, id, "")
 }
 
+func (s *ConnectionStore) GetSealed(ctx context.Context, domainID int64, id uuid.UUID) (*model.Connection, error) {
+	pool, err := s.db.StandbyPreferred()
+	if err != nil {
+		return nil, err
+	}
+
+	type sealed struct {
+		model.Connection
+
+		Secret []byte `db:"secret"`
+	}
+
+	row, err := getOne[sealed](ctx, pool, errConnectionNotFound, `SELECT `+connectionColumns+`, t.secret
+		FROM ai.connection t
+		WHERE t.domain_id = @domain_id AND t.id = @id`,
+		pgx.NamedArgs{"domain_id": domainID, "id": id})
+	if err != nil {
+		return nil, err
+	}
+
+	row.EncryptedSecret = row.Secret
+
+	return &row.Connection, nil
+}
+
 func (s *ConnectionStore) Create(ctx context.Context, conn *model.Connection) (*model.Connection, error) {
 	pool, err := s.db.Primary()
 	if err != nil {

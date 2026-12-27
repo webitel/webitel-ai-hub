@@ -735,3 +735,42 @@ func concurrently(calls ...func() error) []error {
 
 	return errs
 }
+
+func TestProfileModelIsCheckedWithProvider(t *testing.T) {
+	setup := newProfileSetup(t)
+
+	connect := func(key string) *general.UUIDLookup {
+		conn := geminiConnection(key)
+		conn.Credentials = &aiv1.Connection_ApiKey{ApiKey: &aiv1.ApiKey{Value: key}}
+
+		return &general.UUIDLookup{Id: createConnection(t, setup.ctx, conn).GetId()}
+	}
+
+	limited := setup.profile("limited", llm)
+	limited.Connection = connect(keyLimited)
+
+	_, err := setup.create(limited)
+	wantError(t, err, codes.FailedPrecondition, "ai_hub.profile.model_unavailable")
+
+	unreachable := setup.profile("unreachable", llm)
+	unreachable.Connection = connect(keyDown)
+	setup.mustCreate(t, unreachable)
+
+	created := setup.mustCreate(t, setup.profile("main", llm))
+
+	_, err = updateConnection(setup.ctx, created.GetConnection().GetId(), &aiv1.Connection{
+		Credentials: &aiv1.Connection_ApiKey{ApiKey: &aiv1.ApiKey{Value: keyLimited}},
+	}, "api_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The current model is not asked about again, a new one is.
+	if _, err := setup.update(created.GetId(), &aiv1.Profile{Model: created.GetModel()}, "model"); err != nil {
+		t.Errorf("the same model: %v", err)
+	}
+
+	another := &general.UUIDLookup{Id: createModel(t, "gemini", aiv1.Tier_TIER_CONSUMER, llm)}
+	_, err = setup.update(created.GetId(), &aiv1.Profile{Model: another}, "model")
+	wantError(t, err, codes.FailedPrecondition, "ai_hub.profile.model_unavailable")
+}
