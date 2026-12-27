@@ -29,10 +29,12 @@ func (c *client) Open(ctx context.Context, cfg aiprovider.RealtimeConfig) (aipro
 		return nil, err
 	}
 
-	lcfg, err := liveConfig(cfg, c.ep.ProviderOptions)
+	lcfg, err := c.liveConfig()
 	if err != nil {
 		return nil, err
 	}
+
+	addDialog(lcfg, cfg)
 
 	conn, err := c.sdk.live.Connect(ctx, model, lcfg)
 	if err != nil {
@@ -55,12 +57,12 @@ func (c *client) Open(ctx context.Context, cfg aiprovider.RealtimeConfig) (aipro
 	return s, nil
 }
 
-// liveConfig builds the session setup. Model-specific knobs come from the keys
-// liveOptions allows; the adapter sets only what Hub needs: audio out, tools,
-// transcripts.
-func liveConfig(cfg aiprovider.RealtimeConfig, providerOptions json.RawMessage) (*genai.LiveConnectConfig, error) {
+// liveConfig builds the session setup from the settings of the profile.
+// Model-specific knobs come from the keys liveOptions allows; the adapter sets only
+// what Hub needs: audio out and transcripts.
+func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 	var opts liveOptions
-	if err := decodeOptions(providerOptions, &opts); err != nil {
+	if err := decodeOptions(c.ep.ProviderOptions, &opts); err != nil {
 		return nil, err
 	}
 
@@ -85,22 +87,27 @@ func liveConfig(cfg aiprovider.RealtimeConfig, providerOptions json.RawMessage) 
 	lcfg.InputAudioTranscription = &genai.AudioTranscriptionConfig{}
 	lcfg.OutputAudioTranscription = &genai.AudioTranscriptionConfig{}
 
+	return lcfg, nil
+}
+
+// addDialog adds what the caller of one session gives: instructions and tools.
+func addDialog(lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) {
 	if cfg.Instructions != "" {
 		lcfg.SystemInstruction = &genai.Content{Parts: []*genai.Part{{Text: cfg.Instructions}}}
 	}
 
-	if len(cfg.Tools) > 0 {
-		decls := declarations(cfg.Tools)
-		// Live defaults to non-blocking tools: microphone audio then cancels the
-		// pending call. Hub runs tools on the host and waits for them.
-		for _, d := range decls {
-			d.Behavior = genai.BehaviorBlocking
-		}
-
-		lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+	if len(cfg.Tools) == 0 {
+		return
 	}
 
-	return lcfg, nil
+	decls := declarations(cfg.Tools)
+	// Live defaults to non-blocking tools: microphone audio then cancels the
+	// pending call. Hub runs tools on the host and waits for them.
+	for _, d := range decls {
+		d.Behavior = genai.BehaviorBlocking
+	}
+
+	lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
 }
 
 type liveItem struct {

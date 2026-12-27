@@ -34,7 +34,9 @@ func (e *UnsupportedError) Error() string {
 // Is makes errors.Is(err, ErrUnsupported) true.
 func (e *UnsupportedError) Is(target error) bool { return target == ErrUnsupported }
 
-// Constructor binds Endpoint and Credential to one client of capability C.
+// Constructor binds Endpoint and Credential to one client of capability C. It calls
+// no vendor and refuses settings of the Endpoint that the capability cannot use, so
+// building a client also tells whether a profile can work.
 type Constructor[C any] func(aiprovider.Endpoint, aiprovider.Credential) (C, error)
 
 // Adapter is one vendor surface. A nil constructor means that the surface does

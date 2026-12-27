@@ -1,8 +1,18 @@
 package aiprovider
 
-// TTSRequest is the text to speak. Voice and sample rate stay in Endpoint.Params.
+// AudioFormat describes an audio stream.
+type AudioFormat struct {
+	// MIME is an IANA media type. "audio/pcm" is 16-bit little-endian mono.
+	MIME         string
+	SampleRateHz uint32
+}
+
+// TTSRequest is the text to speak. Voice and language stay in Endpoint.Params.
 type TTSRequest struct {
 	Text string
+	// Format is the wanted audio; a zero field means the vendor default. An
+	// adapter refuses a format the vendor cannot give.
+	Format AudioFormat
 }
 
 // STTConfig is the listen setup that is not already on the profile.

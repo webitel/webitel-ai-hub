@@ -47,7 +47,7 @@ reg.LLM(desc, ep, cred), ...       per call: bound client of one capability
         └── Realtime    → RealtimeClient.Open               RealtimeSession; usage as EventUsage
 ```
 
-`Endpoint` is the target the runtime already resolved: vendor model id (`ModelName`; Azure: deployment name), optional `BaseURL`, `Region`, `Project` (cloud project of an enterprise connection), `ProviderStorageDisabled`, profile `Params`, and the vendor slice of `ProviderOptions`. Profile id, mode, price class, and limits stay in the runtime.
+`Endpoint` is the target the runtime already resolved: vendor model id (`ModelName`; Azure: deployment name), optional `BaseURL`, `Region`, `Project` (cloud project of an enterprise connection), `ProviderStorageDisabled`, profile `Params` with the overrides of the call, and `ProviderOptions` with a section per vendor. An adapter reads `Params` with `Endpoint.DecodeParams`; a set param wins over the same provider option. Profile id, mode, price class, and limits stay in the runtime.
 
 ## What is supported
 

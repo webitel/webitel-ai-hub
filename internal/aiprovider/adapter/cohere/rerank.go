@@ -8,6 +8,14 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
 )
 
+func (c *client) rerankSettings() (rerankOptions, error) {
+	var opts rerankOptions
+
+	err := parseOptions(c.ep.ProviderOptions, &opts)
+
+	return opts, err
+}
+
 // Rerank implements aiprovider.RerankClient.
 func (c *client) Rerank(ctx context.Context, req aiprovider.RerankRequest) (aiprovider.RerankResponse, aiprovider.RerankUsage, error) {
 	if req.Query == "" {
@@ -23,8 +31,8 @@ func (c *client) Rerank(ctx context.Context, req aiprovider.RerankRequest) (aipr
 		docs = append(docs, d.Text)
 	}
 
-	var opts rerankOptions
-	if err := parseOptions(c.ep.ProviderOptions, &opts); err != nil {
+	opts, err := c.rerankSettings()
+	if err != nil {
 		return aiprovider.RerankResponse{}, aiprovider.RerankUsage{}, err
 	}
 

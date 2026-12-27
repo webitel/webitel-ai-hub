@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
 func TestProviderOptionsRefuseUnlistedKeys(t *testing.T) {
@@ -24,7 +25,7 @@ func TestProviderOptionsRefuseUnlistedKeys(t *testing.T) {
 			return decodeOptions(raw, &o)
 		},
 		"live": func(raw json.RawMessage) error {
-			_, err := liveConfig(aiprovider.RealtimeConfig{}, raw)
+			_, err := (&client{ep: aiprovider.Endpoint{ProviderOptions: raw}}).liveConfig()
 
 			return err
 		},
@@ -57,9 +58,9 @@ func TestEmbedTakesNoOptions(t *testing.T) {
 func TestLiveConfig_AllowedOptionsReachTheSetup(t *testing.T) {
 	t.Parallel()
 
-	lcfg, err := liveConfig(aiprovider.RealtimeConfig{}, json.RawMessage(
+	lcfg, err := (&client{ep: aiprovider.Endpoint{ProviderOptions: json.RawMessage(
 		`{"gemini":{"temperature":0.5,"responseModalities":["TEXT"],"thinkingConfig":{"thinkingBudget":0}},"openai":{"x":1}}`,
-	))
+	)}}).liveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,5 +96,44 @@ func TestBearerTransportKeepsTheTokenOnItsHost(t *testing.T) {
 
 	if sent != 0 {
 		t.Errorf("sent = %d, want 0", sent)
+	}
+}
+
+// A profile is checked by building its client, so the constructor refuses what the
+// call would refuse.
+func TestConstructorsRefuseUnusableSettings(t *testing.T) {
+	t.Parallel()
+
+	adapter := Consumer(&http.Client{})
+	constructors := map[string]func(aiprovider.Endpoint) error{
+		"llm":      builds(adapter.LLM),
+		"embed":    builds(adapter.Embed),
+		"tts":      builds(adapter.TTS),
+		"realtime": builds(adapter.Realtime),
+	}
+
+	for name, build := range constructors {
+		if err := build(aiprovider.Endpoint{ModelName: "m"}); err != nil {
+			t.Errorf("%s without settings: %v", name, err)
+		}
+
+		err := build(aiprovider.Endpoint{ModelName: "m", ProviderOptions: []byte(`{"gemini":{"temprature":1}}`)})
+		if !errors.Is(err, aiprovider.ErrInvalidRequest) {
+			t.Errorf("%s with an unknown option: %v", name, err)
+		}
+
+		err = build(aiprovider.Endpoint{ModelName: "m", Params: []byte(`{"voice":1}`)})
+		if (name == "llm" || name == "tts") && !errors.Is(err, aiprovider.ErrInvalidRequest) { // the others read no params
+			t.Errorf("%s with a wrong param: %v", name, err)
+		}
+	}
+}
+
+// builds reports why a constructor refuses an endpoint.
+func builds[C any](constructor registry.Constructor[C]) func(aiprovider.Endpoint) error {
+	return func(ep aiprovider.Endpoint) error {
+		_, err := constructor(ep, aiprovider.NewCredential(aiprovider.CredentialAPIKey, "k"))
+
+		return err
 	}
 }

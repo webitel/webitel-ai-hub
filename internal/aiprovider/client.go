@@ -48,6 +48,8 @@ type TTSClient interface {
 // After an early Close it may be partial.
 type Speech interface {
 	io.ReadCloser
+	// Format is what the audio is encoded as, valid after the first Read.
+	Format() AudioFormat
 	Usage() TTSUsage
 }
 

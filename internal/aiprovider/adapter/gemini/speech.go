@@ -1,9 +1,7 @@
 package gemini
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,20 +15,18 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
 )
 
-const defaultTTSRateHz = 24000
-
-// ttsParams is the Gemini TTS part of Endpoint.Params. Everything else about
-// the model goes in provider options.
-//
-//nolint:tagliatelle // Hub profile params are snake_case.
-type ttsParams struct {
-	Voice        string `json:"voice"`
-	LanguageCode string `json:"language_code"`
-}
+const (
+	defaultTTSRateHz = 24000
+	ttsMIME          = "audio/pcm" // 16-bit little-endian mono
+)
 
 func (c *client) Synthesize(ctx context.Context, req aiprovider.TTSRequest) (aiprovider.Speech, error) {
 	if req.Text == "" {
 		return nil, aiprovider.InvalidRequest(errors.New("gemini: tts text is empty"))
+	}
+
+	if f := req.Format; (f.MIME != "" && f.MIME != ttsMIME) || (f.SampleRateHz != 0 && f.SampleRateHz != defaultTTSRateHz) {
+		return nil, aiprovider.InvalidRequest(fmt.Errorf("gemini: tts gives only %s at %d Hz", ttsMIME, defaultTTSRateHz))
 	}
 
 	model, err := c.model()
@@ -62,17 +58,13 @@ func (c *client) ttsConfig() (*genai.GenerateContentConfig, error) {
 		Store:              c.store(),
 	}
 
-	if len(bytes.TrimSpace(c.ep.Params)) == 0 {
-		return cfg, nil
+	p, err := c.ep.DecodeParams()
+	if err != nil {
+		return nil, err
 	}
 
-	var p ttsParams
-	if err := json.Unmarshal(c.ep.Params, &p); err != nil {
-		return nil, aiprovider.InvalidRequest(fmt.Errorf("gemini: tts params: %w", err))
-	}
-
-	if p.Voice != "" || p.LanguageCode != "" {
-		cfg.SpeechConfig = &genai.SpeechConfig{LanguageCode: p.LanguageCode}
+	if p.Voice != "" || p.Language != "" {
+		cfg.SpeechConfig = &genai.SpeechConfig{LanguageCode: p.Language}
 		if p.Voice != "" {
 			cfg.SpeechConfig.VoiceConfig = &genai.VoiceConfig{PrebuiltVoiceConfig: &genai.PrebuiltVoiceConfig{VoiceName: p.Voice}}
 		}
@@ -158,6 +150,11 @@ func rateOf(mimeType string) uint32 {
 	}
 
 	return uint32(rate)
+}
+
+// Format implements aiprovider.Speech.
+func (s *speech) Format() aiprovider.AudioFormat {
+	return aiprovider.AudioFormat{MIME: ttsMIME, SampleRateHz: s.rateHz}
 }
 
 func (s *speech) Usage() aiprovider.TTSUsage {

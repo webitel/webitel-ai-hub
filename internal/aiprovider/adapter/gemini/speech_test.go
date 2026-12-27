@@ -33,7 +33,7 @@ func TestSynthesize_StreamsAudioAndReportsUsage(t *testing.T) {
 		audioFrame("audio/L16;codec=pcm;rate=24000", pcm[30000:]...),
 	}}
 
-	speech, err := ttsClient(m, `{"voice":"Kore","language_code":"uk-UA"}`).Synthesize(t.Context(), aiprovider.TTSRequest{Text: "Привіт"})
+	speech, err := ttsClient(m, `{"voice":"Kore","language":"uk-UA"}`).Synthesize(t.Context(), aiprovider.TTSRequest{Text: "Привіт"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,5 +147,35 @@ func TestSynthesize_DurationUsesTheRateFromTheMimeType(t *testing.T) {
 
 	if d := speech.Usage().AudioOut; d != time.Second {
 		t.Errorf("16 kHz duration = %v, want 1s (24 kHz would give 666ms)", d)
+	}
+}
+
+func TestSynthesize_Format(t *testing.T) {
+	t.Parallel()
+
+	m := &fakeModels{stream: []*genai.GenerateContentResponse{audioFrame("audio/L16;codec=pcm;rate=16000", 1, 2)}}
+
+	speech, err := ttsClient(m, "").Synthesize(t.Context(), aiprovider.TTSRequest{
+		Text: "x", Format: aiprovider.AudioFormat{MIME: "audio/pcm", SampleRateHz: 24000},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer speech.Close()
+
+	if _, err := speech.Read(make([]byte, 8)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The vendor's word on the rate wins over the documented default.
+	if got := speech.Format(); got != (aiprovider.AudioFormat{MIME: "audio/pcm", SampleRateHz: 16000}) {
+		t.Errorf("format = %+v", got)
+	}
+
+	for _, format := range []aiprovider.AudioFormat{{MIME: "audio/mpeg"}, {SampleRateHz: 8000}} {
+		if _, err := ttsClient(m, "").Synthesize(t.Context(), aiprovider.TTSRequest{Text: "x", Format: format}); !errors.Is(err, aiprovider.ErrInvalidRequest) {
+			t.Errorf("%+v: err = %v", format, err)
+		}
 	}
 }

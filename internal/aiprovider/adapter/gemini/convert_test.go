@@ -23,7 +23,9 @@ func TestBuildRequest_MapsConversation(t *testing.T) {
 		Tools: []aiprovider.Tool{{Name: "weather", Description: "d", Parameters: json.RawMessage(`{"type":"object"}`)}},
 	}
 
-	contents, cfg, err := buildRequest(req, nil)
+	cfg := &genai.GenerateContentConfig{}
+
+	contents, err := buildRequest(req, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestBuildRequest_ToolOutputThatIsNotAnObjectIsWrapped(t *testing.T) {
 		{Role: aiprovider.RoleTool, ToolResults: []aiprovider.ToolResult{{Name: "n", Output: json.RawMessage(`"ok"`)}}},
 	}}
 
-	contents, _, err := buildRequest(req, nil)
+	contents, err := buildRequest(req, &genai.GenerateContentConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,9 @@ func TestBuildRequest_StructuredOutput(t *testing.T) {
 		ResponseSchema: json.RawMessage(`{"type":"object"}`),
 	}
 
-	_, cfg, err := buildRequest(req, nil)
+	cfg := &genai.GenerateContentConfig{}
+
+	_, err := buildRequest(req, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,9 +99,14 @@ func TestBuildRequest_ProviderOptionsFillConfig(t *testing.T) {
 
 	opts := json.RawMessage(`{"gemini":{"maxOutputTokens":64,"thinkingConfig":{"thinkingBudget":0}},"openai":{"x":1}}`)
 
-	_, cfg, err := buildRequest(aiprovider.LLMRequest{
+	cfg, err := configFromOptions(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = buildRequest(aiprovider.LLMRequest{
 		Messages: []aiprovider.Message{{Role: aiprovider.RoleUser, Parts: []aiprovider.Part{{Type: aiprovider.PartText, Text: "x"}}}},
-	}, opts)
+	}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,12 +119,11 @@ func TestBuildRequest_ProviderOptionsFillConfig(t *testing.T) {
 func TestBuildRequest_RejectsEmptyAndBadOptions(t *testing.T) {
 	t.Parallel()
 
-	if _, _, err := buildRequest(aiprovider.LLMRequest{}, nil); err == nil {
+	if _, err := buildRequest(aiprovider.LLMRequest{}, &genai.GenerateContentConfig{}); err == nil {
 		t.Error("empty messages must fail")
 	}
 
-	msgs := []aiprovider.Message{{Role: aiprovider.RoleUser, Parts: []aiprovider.Part{{Type: aiprovider.PartText, Text: "x"}}}}
-	if _, _, err := buildRequest(aiprovider.LLMRequest{Messages: msgs}, json.RawMessage(`{"gemini":`)); err == nil {
+	if _, err := configFromOptions(json.RawMessage(`{"gemini":`)); err == nil {
 		t.Error("bad provider options must fail")
 	}
 }
@@ -139,7 +147,7 @@ func TestThoughtSignatureRoundTripsThroughState(t *testing.T) {
 		t.Fatalf("state = %+v", out.Message.State)
 	}
 
-	contents, _, err := buildRequest(aiprovider.LLMRequest{Messages: []aiprovider.Message{out.Message}}, nil)
+	contents, err := buildRequest(aiprovider.LLMRequest{Messages: []aiprovider.Message{out.Message}}, &genai.GenerateContentConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +166,7 @@ func TestStateFromAnotherProviderIsIgnored(t *testing.T) {
 		State:     &aiprovider.ProviderState{Provider: "openai", Data: json.RawMessage(`{"signatures":["eA=="]}`)},
 	}
 
-	contents, _, err := buildRequest(aiprovider.LLMRequest{Messages: []aiprovider.Message{msg}}, nil)
+	contents, err := buildRequest(aiprovider.LLMRequest{Messages: []aiprovider.Message{msg}}, &genai.GenerateContentConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

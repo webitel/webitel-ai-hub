@@ -37,11 +37,11 @@ func newAdapter(tier aiprovider.Tier, hc *http.Client, connect connector) regist
 
 	return registry.Adapter{
 		Descriptor: aiprovider.Descriptor{Provider: providerName, Tier: tier},
-		Models:     bind[aiprovider.ModelsClient](f, tier, connect),
-		LLM:        bind[aiprovider.LLMClient](f, tier, connect),
-		Embed:      bind[aiprovider.EmbedClient](f, tier, connect),
-		TTS:        bind[aiprovider.TTSClient](f, tier, connect),
-		Realtime:   openLive(bind[aiprovider.RealtimeClient](f, tier, connect)),
+		Models:     bind[aiprovider.ModelsClient](f, tier, connect, noSettings),
+		LLM:        bind[aiprovider.LLMClient](f, tier, connect, (*client).generateConfig),
+		Embed:      bind[aiprovider.EmbedClient](f, tier, connect, (*client).embedSettings),
+		TTS:        bind[aiprovider.TTSClient](f, tier, connect, (*client).ttsConfig),
+		Realtime:   openLive(bind[aiprovider.RealtimeClient](f, tier, connect, (*client).liveConfig)),
 	}
 }
 
@@ -59,8 +59,12 @@ func openLive(next registry.Constructor[aiprovider.RealtimeClient]) registry.Con
 }
 
 // bind returns the constructor of capability C for one tier. The constructor
-// validates the connection and builds an SDK client without any network call.
-func bind[C any](f factory, tier aiprovider.Tier, connect connector) registry.Constructor[C] {
+// validates the connection and the settings and builds an SDK client without any
+// network call. settings is what the capability itself reads the settings with, so
+// both accept the same ones.
+func bind[C, S any](
+	f factory, tier aiprovider.Tier, connect connector, settings func(*client) (S, error),
+) registry.Constructor[C] {
 	return func(ep aiprovider.Endpoint, cred aiprovider.Credential) (C, error) {
 		var zero C
 
@@ -76,7 +80,12 @@ func bind[C any](f factory, tier aiprovider.Tier, connect connector) registry.Co
 			return zero, mapError(err)
 		}
 
-		c, ok := any(&client{tier: tier, ep: ep, sdk: s}).(C)
+		bound := &client{tier: tier, ep: ep, sdk: s}
+		if _, err := settings(bound); err != nil {
+			return zero, err
+		}
+
+		c, ok := any(bound).(C)
 		if !ok {
 			return zero, aiprovider.Failed(errors.New("gemini: client does not implement the requested capability"))
 		}
@@ -84,6 +93,9 @@ func bind[C any](f factory, tier aiprovider.Tier, connect connector) registry.Co
 		return c, nil
 	}
 }
+
+// noSettings is for the model list, which reads none.
+func noSettings(*client) (struct{}, error) { return struct{}{}, nil }
 
 func connectSDK(ctx context.Context, cfg *genai.ClientConfig) (sdk, error) {
 	gc, err := genai.NewClient(ctx, cfg)
