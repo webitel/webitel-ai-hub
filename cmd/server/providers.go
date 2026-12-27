@@ -3,9 +3,40 @@ package server
 import (
 	"github.com/webitel/crypto/cryptobox"
 	"github.com/webitel/crypto/cryptostore"
+	"github.com/webitel/webitel-go-kit/appconfig"
+	"github.com/webitel/webitel-go-kit/infra/transport/grpcclient"
+	"github.com/webitel/webitel-go-kit/infra/transport/grpcserver"
+	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
+	authfx "github.com/webitel/webitel-go-kit/infra/webitel/auth/fx"
 
+	"github.com/webitel/webitel-ai-hub/config"
 	"github.com/webitel/webitel-ai-hub/internal/service"
 )
+
+// serverConfig turns the service section into the settings of the gRPC server.
+func serverConfig(cfg config.ServiceConfig) grpcserver.Config {
+	conn := cfg.Connection
+
+	tls := grpcserver.TLS{Enabled: conn.VerifyCerts, CA: conn.CA, Cert: conn.Cert, Key: conn.Key}
+	if conn.MTLS {
+		tls.ClientAuth = grpcserver.ClientCertRequire
+	}
+
+	return grpcserver.Config{Addr: cfg.Addr, TLS: tls, Reflection: true}
+}
+
+// authConfig connects to the auth service with the client part of service.conn.
+func authConfig(conn appconfig.GRPCConn) authfx.Config {
+	return authfx.Config{TLS: grpcclient.TLS{
+		Enabled: conn.VerifyCerts, CA: conn.Client.CA, Cert: conn.Client.Cert, Key: conn.Client.Key,
+	}}
+}
+
+// ProvideAuth checks only the access token: the ai/v1 contracts do not name an
+// object class yet, so there are no rights to check.
+func ProvideAuth(client *auth.Client) grpcserver.AuthFunc {
+	return client.Authenticate
+}
 
 // ProvideEncrypter seals connection secrets with the shared Webitel cipher
 // keyring. The server does not start without a key.

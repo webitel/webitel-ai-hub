@@ -10,7 +10,12 @@ import (
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 )
 
-const defaultHealthStartTimeoutSec = 60
+const (
+	defaultHealthStartTimeoutSec = 60
+	// defaultHealthStopTimeoutSec covers the readiness drain and the graceful
+	// stop of the gRPC server with their go-kit defaults, 15 and 10 seconds.
+	defaultHealthStopTimeoutSec = 30
+)
 
 // Config is the subset of process settings this binary reads.
 type Config struct {
@@ -33,8 +38,8 @@ type HealthConfig struct {
 	Address string `mapstructure:"address"`
 	// StartTimeout is seconds before sd_notify reports READY=1 anyway.
 	StartTimeout int `mapstructure:"start_timeout"`
-	// StopTimeout is the drain budget on shutdown, in seconds.
-	// Zero lets healthfx use DrainHold plus five seconds.
+	// StopTimeout is seconds the whole shutdown may take: the readiness drain
+	// and the graceful stop of the gRPC server.
 	StopTimeout int `mapstructure:"stop_timeout"`
 }
 
@@ -110,8 +115,8 @@ func registerHealthFlags(fs *pflag.FlagSet) {
 	fs.String("health.address", "", "listen address of the health probes (empty disables them)")
 	fs.Int("health.start_timeout", defaultHealthStartTimeoutSec,
 		"seconds before sd_notify reports READY=1 anyway; must stay under TimeoutStartSec")
-	fs.Int("health.stop_timeout", 0,
-		"seconds budget for readiness drain on shutdown; 0 uses the healthfx default (DrainHold + 5s)")
+	fs.Int("health.stop_timeout", defaultHealthStopTimeoutSec,
+		"seconds budget for the whole shutdown: readiness drain and graceful stop")
 }
 
 func (c *Config) validateServer() error {
@@ -125,6 +130,10 @@ func (c *Config) validateServer() error {
 
 	if c.Health.StartTimeout <= 0 {
 		c.Health.StartTimeout = defaultHealthStartTimeoutSec
+	}
+
+	if c.Health.StopTimeout <= 0 {
+		c.Health.StopTimeout = defaultHealthStopTimeoutSec
 	}
 
 	return c.requireDSN()

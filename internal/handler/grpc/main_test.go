@@ -20,10 +20,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/webitel/webitel-go-kit/infra/pgw"
+	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	aiv1 "github.com/webitel/webitel-ai-hub/api/ai/v1"
-	"github.com/webitel/webitel-ai-hub/internal/auth"
 	handler "github.com/webitel/webitel-ai-hub/internal/handler/grpc"
 	"github.com/webitel/webitel-ai-hub/internal/service"
 	"github.com/webitel/webitel-ai-hub/internal/store/postgres"
@@ -148,7 +148,7 @@ func newDomain(t *testing.T) context.Context {
 		t.Skipf("%s is not set: start PostgreSQL 18 to run the API tests", dsnEnv)
 	}
 
-	return auth.NewContext(t.Context(), auth.Caller{DomainID: lastDomain.Add(1), UserID: userID})
+	return auth.ContextWithSession(t.Context(), &auth.Session{DomainID: lastDomain.Add(1), UserID: userID})
 }
 
 // call validates the request the way the server does and runs the method.
