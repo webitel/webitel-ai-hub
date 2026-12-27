@@ -25,3 +25,9 @@ health:
   address: "127.0.0.1:8081"
   start_timeout: 60
   # stop_timeout: 30
+
+provider:
+  # Seconds to wait for the response headers of an AI provider.
+  # response_timeout: 300
+  # Private addresses AI connections may call, separated by spaces.
+  # egress_allow: "10.0.0.5:8000 llm.internal:443"

@@ -38,13 +38,18 @@ func ProvideAuth(client *auth.Client) grpcserver.AuthFunc {
 	return client.Authenticate
 }
 
-// ProvideEncrypter seals connection secrets with the shared Webitel cipher
-// keyring. The server does not start without a key.
-func ProvideEncrypter() (service.Encrypter, error) {
+// ProvideCipher seals and opens connection secrets with the shared Webitel
+// cipher keyring. The server does not start without a key.
+func ProvideCipher() (service.Encrypter, service.Decrypter, error) {
 	cipher, err := cryptobox.Default()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return cryptostore.NewCodec(cipher, nil)
+	codec, err := cryptostore.NewCodec(cipher, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return codec, codec, nil
 }
