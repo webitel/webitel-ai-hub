@@ -166,6 +166,40 @@ func TestUpdateConnectionCredentialsType(t *testing.T) {
 	}
 }
 
+// TestUpdateConnectionAddress checks that a stored secret is never sent to an
+// address it was not entered for.
+func TestUpdateConnectionAddress(t *testing.T) {
+	const address = "https://other.openai.azure.com"
+
+	ctx := newDomain(t)
+	in := azureConnection("azure")
+	id := createConnection(t, ctx, in).GetId()
+
+	_, err := updateConnection(ctx, id, &aiv1.Connection{BaseUrl: address}, "base_url")
+	wantError(t, err, codes.InvalidArgument, "ai_hub.connection.secret_required")
+
+	_, err = updateConnection(ctx, id,
+		&aiv1.Connection{BaseUrl: address, Credentials: &aiv1.Connection_ApiKey{ApiKey: &aiv1.ApiKey{}}},
+		"base_url", "api_key")
+	wantError(t, err, codes.InvalidArgument, "ai_hub.connection.secret_required")
+
+	same, err := updateConnection(ctx, id, &aiv1.Connection{Name: "renamed", BaseUrl: in.GetBaseUrl()}, "name", "base_url")
+	if err != nil || same.GetName() != "renamed" {
+		t.Fatalf("update with the same address = %v, %v", same, err)
+	}
+
+	moved, err := updateConnection(ctx, id,
+		&aiv1.Connection{BaseUrl: address, Credentials: &aiv1.Connection_ApiKey{ApiKey: &aiv1.ApiKey{Value: "key-2"}}},
+		"base_url", "api_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := storedSecret(t, id); moved.GetBaseUrl() != address || got != "sealed:key-2" {
+		t.Errorf("address = %q, stored secret = %q", moved.GetBaseUrl(), got)
+	}
+}
+
 func vertexCredentials(keyID, privateKey string) *aiv1.Connection_GcpServiceAccount {
 	return &aiv1.Connection_GcpServiceAccount{GcpServiceAccount: &aiv1.GcpServiceAccount{
 		ProjectId: "acme-prod", ClientEmail: "hub@acme-prod.iam.gserviceaccount.com",

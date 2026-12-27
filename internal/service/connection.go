@@ -74,6 +74,7 @@ func (s *ConnectionService) Update(
 
 	return s.store.Update(ctx, caller.DomainID, id, func(conn *model.Connection) error {
 		conn.UpdatedBy = caller.Author()
+		address := conn.BaseURL
 
 		for _, field := range mask {
 			if err := setConnectionField(conn, field, in, encrypted); err != nil {
@@ -81,8 +82,23 @@ func (s *ConnectionService) Update(
 			}
 		}
 
-		return validateSurface(conn)
+		if err := validateSurface(conn); err != nil {
+			return err
+		}
+
+		return checkAddress(address, conn)
 	})
+}
+
+// checkAddress asks for the secret again when base_url changes. Otherwise anyone
+// who may edit the connection could send the stored secret to their own server.
+func checkAddress(old *string, conn *model.Connection) error {
+	if !conn.SecretSet || conn.EncryptedSecret != nil || conn.BaseURL == nil || (old != nil && *old == *conn.BaseURL) {
+		return nil
+	}
+
+	return invalidField("ai_hub.connection.secret_required", string(conn.Credentials.Type),
+		"needs its secret when base_url changes")
 }
 
 // SetEnabled switches whether the connection accepts new use.
