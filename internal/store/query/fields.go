@@ -1,36 +1,39 @@
 package query
 
-import "strings"
+import (
+	"slices"
+	"strings"
 
-// SelectFields returns the requested names that exist in allow, in request order.
+	"github.com/webitel/webitel-go-kit/pkg/errors"
+)
+
+// SelectFields returns the requested names in request order. A name missing from
+// allow is an INVALID_ARGUMENT error.
 //
 // Callers may pass one field per element or pack several into one element with
 // commas or spaces. Names are lowercased and duplicates are dropped. An empty
 // request returns nil so the caller can apply its own defaults. When the request
-// is not empty, identity names that are themselves allowlisted are appended if
-// they were not already selected.
-func SelectFields(requested []string, allow map[string]struct{}, identity []string) []string {
+// is not empty, the identity names are appended if they were not already selected.
+func SelectFields(requested []string, allow map[string]struct{}, identity []string) ([]string, error) {
 	names := normalizeFields(requested)
 	if len(names) == 0 {
-		return nil
+		return nil, nil
 	}
-
-	seen := make(map[string]struct{}, len(names)+len(identity))
 
 	selected := make([]string, 0, len(names)+len(identity))
-	for _, name := range names {
-		selected = appendAllowed(selected, seen, name, allow)
+
+	for _, name := range append(names, identity...) {
+		if _, ok := allow[name]; !ok {
+			return nil, errors.InvalidArgument("fields has an unknown field: "+name,
+				errors.WithID("ai_hub.list.field_unknown"), errors.WithValue("field", name))
+		}
+
+		if !slices.Contains(selected, name) {
+			selected = append(selected, name)
+		}
 	}
 
-	for _, name := range identity {
-		selected = appendAllowed(selected, seen, name, allow)
-	}
-
-	if len(selected) == 0 {
-		return nil
-	}
-
-	return selected
+	return selected, nil
 }
 
 func normalizeFields(fields []string) []string {
@@ -55,23 +58,4 @@ func normalizeFields(fields []string) []string {
 
 func isFieldSeparator(r rune) bool {
 	return r == ',' || r == ' '
-}
-
-func appendAllowed(out []string, seen map[string]struct{}, name string, allow map[string]struct{}) []string {
-	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "" {
-		return out
-	}
-
-	if _, ok := allow[name]; !ok {
-		return out
-	}
-
-	if _, dup := seen[name]; dup {
-		return out
-	}
-
-	seen[name] = struct{}{}
-
-	return append(out, name)
 }
