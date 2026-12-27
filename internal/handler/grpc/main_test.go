@@ -147,7 +147,7 @@ func startAPI(dsn string) (func(), error) {
 	connector := service.NewConnector(prefixCipher{}, nil)
 	probe := service.NewModelProbe(connections, models, connector, adapters, slog.New(slog.DiscardHandler))
 
-	inference, err := service.NewInferenceService(profiles, connections, models, connector, adapters)
+	inference, err := service.NewInferenceService(profiles, connections, models, connector, adapters, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return nil, err
 	}
