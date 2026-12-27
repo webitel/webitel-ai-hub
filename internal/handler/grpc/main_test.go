@@ -17,6 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -45,6 +48,8 @@ type testAPI struct {
 	connections *handler.ConnectionServer
 	profiles    *handler.ProfileServer
 	models      *handler.ModelServer
+	inference   *handler.InferenceServer
+	spans       *tracetest.SpanRecorder
 }
 
 // prefixCipher stands in for the cipher, so a test can see what was sealed.
@@ -135,15 +140,25 @@ func startAPI(dsn string) (func(), error) {
 		return nil, err
 	}
 
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+
 	models := postgres.NewModelStore(pool)
-	probe := service.NewModelProbe(connections, models,
-		service.NewConnector(prefixCipher{}, nil), adapters, slog.New(slog.DiscardHandler))
+	connector := service.NewConnector(prefixCipher{}, nil)
+	probe := service.NewModelProbe(connections, models, connector, adapters, slog.New(slog.DiscardHandler))
+
+	inference, err := service.NewInferenceService(profiles, connections, models, connector, adapters)
+	if err != nil {
+		return nil, err
+	}
 
 	api = &testAPI{
 		db:          db,
 		connections: handler.NewConnectionServer(service.NewConnectionService(connections, prefixCipher{})),
 		profiles:    handler.NewProfileServer(service.NewProfileService(profiles, probe)),
 		models:      handler.NewModelServer(service.NewModelService(models)),
+		inference:   handler.NewInferenceServer(inference),
+		spans:       spans,
 	}
 
 	return func() {

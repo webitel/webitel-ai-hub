@@ -128,7 +128,7 @@ func (p *ModelProbe) CheckSettings(profile *model.Profile, conn *model.Connectio
 
 	target := formOf(conn)
 
-	ep, err := profileEndpoint(target.Endpoint, profile, m.Name)
+	ep, err := profileEndpoint(target.Endpoint, profile, m.Name, nil)
 	if err != nil {
 		return err
 	}
