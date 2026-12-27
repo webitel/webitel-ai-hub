@@ -6,6 +6,7 @@ import "go.uber.org/fx"
 var Module = fx.Module("service",
 	fx.Provide(
 		NewConnectionService,
+		NewProfileService,
 		NewModelService,
 	),
 )
