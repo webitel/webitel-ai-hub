@@ -52,6 +52,8 @@ const (
 	metricTokens       = "gen_ai.client.token.usage"
 	metricDuration     = "gen_ai.client.operation.duration"
 	metricFirstChunk   = "gen_ai.client.operation.time_to_first_chunk"
+	metricLedgerBuffer = "webitel.ai_hub.ledger.buffer.size"
+	metricLedgerErrors = "webitel.ai_hub.ledger.write.errors"
 	metricFallback     = "webitel.ai_hub.fallback"
 	attrFromProvider   = attribute.Key("from_provider")
 	attrToProvider     = attribute.Key("to_provider")
@@ -124,12 +126,16 @@ func (t *telemetry) countFallback(ctx context.Context, from, to Target, reason e
 	))
 }
 
-// attempt is one provider call. finish is called exactly once.
+// attempt is one provider call, which gives one ledger record. finish is called
+// exactly once.
 type attempt struct {
 	telemetry *telemetry
 	span      trace.Span
 	started   time.Time
 	attrs     []attribute.KeyValue
+	ledger    *Ledger
+	record    *model.LedgerRecord
+	content   *content
 }
 
 // start opens the span of a provider call.
@@ -162,6 +168,16 @@ func (a *attempt) first(ctx context.Context) {
 	a.telemetry.firstChunk.Record(ctx, time.Since(a.started).Seconds(), metric.WithAttributes(a.attrs...))
 }
 
+// stopped records why a language model ended its answer.
+func (a *attempt) stopped(reason aiprovider.FinishReason) {
+	a.span.SetAttributes(attrFinishReasons.StringSlice([]string{finishReasonNames[reason]}))
+
+	// The provider answers a cut answer with success, but for the user it is a refusal.
+	if reason == aiprovider.FinishContentFilter {
+		a.record.Status = errorClass(aiprovider.ErrContentFiltered)
+	}
+}
+
 // finish ends the call. usage is what the provider reported, also with an error.
 func (a *attempt) finish(ctx context.Context, meta aiprovider.Meta, usage aiprovider.Usage, err error) {
 	defer a.span.End()
@@ -179,6 +195,7 @@ func (a *attempt) finish(ctx context.Context, meta aiprovider.Meta, usage aiprov
 
 	if err != nil {
 		class := errorClass(err)
+		a.record.Status = class
 		a.attrs = append(a.attrs, attrErrorType.String(class))
 		a.span.SetAttributes(attrErrorType.String(class))
 		a.span.SetStatus(codes.Error, class)
@@ -188,7 +205,13 @@ func (a *attempt) finish(ctx context.Context, meta aiprovider.Meta, usage aiprov
 		}
 	}
 
-	a.telemetry.duration.Record(ctx, time.Since(a.started).Seconds(), metric.WithAttributes(a.attrs...))
+	elapsed := time.Since(a.started)
+	a.telemetry.duration.Record(ctx, elapsed.Seconds(), metric.WithAttributes(a.attrs...))
+
+	a.record.DurationMs = elapsed.Milliseconds()
+	setUsage(a.record, usage)
+	a.content.store(a.record)
+	a.ledger.Add(ctx, a.record)
 }
 
 func (a *attempt) recordTokens(ctx context.Context, usage aiprovider.Usage) {

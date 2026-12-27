@@ -35,6 +35,8 @@ type Target struct {
 	Descriptor aiprovider.Descriptor
 	Endpoint   aiprovider.Endpoint
 	Credential aiprovider.Credential
+	// Mode is the ai/v1 ConnectionMode, for the ledger.
+	Mode int16
 }
 
 // Connector turns a stored connection into a call target.
@@ -92,6 +94,7 @@ func placeOf(conn *model.Connection) Target {
 	return Target{
 		Descriptor: aiprovider.Descriptor{Provider: conn.Provider, Tier: providerTier(conn.Tier)},
 		Endpoint:   aiprovider.Endpoint{BaseURL: valueOf(conn.BaseURL), Region: valueOf(conn.Region)},
+		Mode:       conn.Mode,
 	}
 }
 

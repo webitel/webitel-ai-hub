@@ -44,6 +44,7 @@ func NewApp(cfg *config.Config) *fx.App {
 			StandbyDSN:      cfg.Postgres.StandbyDSN,
 			RegisterHealth:  true,
 		}),
+		ledgerModule,
 		discoveryfx.Module(discoveryfx.Config{
 			Addr:    cfg.Consul.Addr,
 			Name:    model.ServiceName,

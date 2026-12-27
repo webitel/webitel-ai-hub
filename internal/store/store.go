@@ -89,3 +89,12 @@ type ModelStore interface {
 	List(ctx context.Context, filter ModelFilter, page Page) ([]*model.Model, bool, error)
 	Get(ctx context.Context, id uuid.UUID) (*model.Model, error)
 }
+
+// LedgerStore records the calls to providers.
+type LedgerStore interface {
+	// Insert saves the records at once and skips the ones already saved.
+	Insert(ctx context.Context, records []*model.LedgerRecord) error
+	// EraseExpiredContent erases the expired content of up to limit records and
+	// returns how many it was.
+	EraseExpiredContent(ctx context.Context, limit int) (int64, error)
+}

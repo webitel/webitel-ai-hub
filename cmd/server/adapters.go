@@ -13,6 +13,7 @@ import (
 	"github.com/webitel/webitel-ai-hub/config"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/adapter/cohere"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/adapter/gemini"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/capture"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/credential/gcp"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 	"github.com/webitel/webitel-ai-hub/internal/service"
@@ -42,10 +43,13 @@ func ProvideProviderHTTP(cfg *config.Config, log *logging.Logger) (*httpclient.C
 // ProvideAdapters registers an adapter for every provider and tier the service
 // can call.
 func ProvideAdapters(client *httpclient.Client) (*registry.Registry, error) {
+	provider := *client.Client
+	provider.Transport = capture.NewTransport(client.Transport)
+
 	return registry.New(
-		gemini.Consumer(client.Client),
-		gemini.Enterprise(client.Client),
-		cohere.Consumer(client.Client),
+		gemini.Consumer(&provider),
+		gemini.Enterprise(&provider),
+		cohere.Consumer(&provider),
 	)
 }
 
