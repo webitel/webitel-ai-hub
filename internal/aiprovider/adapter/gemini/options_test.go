@@ -1,0 +1,99 @@
+package gemini
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
+)
+
+func TestProviderOptionsRefuseUnlistedKeys(t *testing.T) {
+	t.Parallel()
+
+	surfaces := map[string]func(json.RawMessage) error{
+		"generate": func(raw json.RawMessage) error {
+			_, err := configFromOptions(raw)
+
+			return err
+		},
+		"tts": func(raw json.RawMessage) error {
+			var o ttsOptions
+
+			return decodeOptions(raw, &o)
+		},
+		"live": func(raw json.RawMessage) error {
+			_, err := liveConfig(aiprovider.RealtimeConfig{}, raw)
+
+			return err
+		},
+	}
+
+	for _, raw := range []string{
+		`{"gemini":{"httpOptions":{"baseUrl":"http://evil.example"}}}`,
+		`{"gemini":{"tools":[]}}`,
+		`{"gemini":{"systemInstruction":{}}}`,
+		`{"gemini":{"cachedContent":"c"}}`,
+		`{"gemini":{"temprature":1}}`,
+	} {
+		for name, parse := range surfaces {
+			if err := parse(json.RawMessage(raw)); !errors.Is(err, aiprovider.ErrInvalidRequest) {
+				t.Errorf("%s %s: err = %v, want ErrInvalidRequest", name, raw, err)
+			}
+		}
+	}
+}
+
+func TestEmbedTakesNoOptions(t *testing.T) {
+	t.Parallel()
+
+	err := decodeOptions(json.RawMessage(`{"gemini":{"autoTruncate":false}}`), &embedOptions{})
+	if !errors.Is(err, aiprovider.ErrInvalidRequest) {
+		t.Errorf("err = %v, want ErrInvalidRequest", err)
+	}
+}
+
+func TestLiveConfig_AllowedOptionsReachTheSetup(t *testing.T) {
+	t.Parallel()
+
+	lcfg, err := liveConfig(aiprovider.RealtimeConfig{}, json.RawMessage(
+		`{"gemini":{"temperature":0.5,"responseModalities":["TEXT"],"thinkingConfig":{"thinkingBudget":0}},"openai":{"x":1}}`,
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if lcfg.Temperature == nil || *lcfg.Temperature != 0.5 || len(lcfg.ResponseModalities) != 1 ||
+		lcfg.ResponseModalities[0] != "TEXT" || lcfg.ThinkingConfig == nil {
+		t.Errorf("lcfg = %+v", lcfg)
+	}
+}
+
+func TestBearerTransportKeepsTheTokenOnItsHost(t *testing.T) {
+	t.Parallel()
+
+	sent := 0
+	transport := bearerTransport{host: "aiplatform.googleapis.com", token: "t", base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		sent++
+
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})}
+
+	for _, target := range []string{"http://aiplatform.googleapis.com/x", "https://evil.example/x"} {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if resp, err := transport.RoundTrip(r); err == nil {
+			_ = resp.Body.Close()
+
+			t.Errorf("%s: want an error", target)
+		}
+	}
+
+	if sent != 0 {
+		t.Errorf("sent = %d, want 0", sent)
+	}
+}
