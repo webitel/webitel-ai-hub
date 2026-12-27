@@ -22,6 +22,10 @@ func TestMapError_Classes(t *testing.T) {
 		{"rate limit", genai.APIError{Code: 429, Message: "quota"}, aiprovider.ErrQuotaExceeded},
 		{"bad key", genai.APIError{Code: 403, Message: "denied"}, aiprovider.ErrAuthFailed},
 		{"unauthenticated", genai.APIError{Code: 401}, aiprovider.ErrAuthFailed},
+		{"unknown key", genai.APIError{
+			Code: 400, Message: "API key not valid. Please pass a valid API key.",
+			Details: []map[string]any{{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"}},
+		}, aiprovider.ErrAuthFailed},
 		{"invalid", genai.APIError{Code: 400, Message: "bad field"}, aiprovider.ErrInvalidRequest},
 		{"no such model", genai.APIError{Code: 404}, aiprovider.ErrModelNotFound},
 		{"server", genai.APIError{Code: 503}, aiprovider.ErrFailed},

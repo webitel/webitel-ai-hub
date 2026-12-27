@@ -3,6 +3,7 @@ package gemini
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ func withCause(class, cause error) error {
 func classify(api genai.APIError) error {
 	if api.Code == 400 {
 		switch msg := strings.ToLower(api.Message); {
+		case hasReason(api.Details, "API_KEY_INVALID"):
+			// The consumer API answers 400, not 401, to a wrong or expired key.
+			return aiprovider.ErrAuthFailed
 		case strings.Contains(msg, "token count") && strings.Contains(msg, "exceeds"):
 			return aiprovider.ErrContextLength
 		case looksBlocked(msg):
@@ -54,6 +58,11 @@ func classify(api genai.APIError) error {
 	}
 
 	return aiprovider.MapStatus(api.Code)
+}
+
+// hasReason looks for the reason in google.rpc.ErrorInfo of the error details.
+func hasReason(details []map[string]any, reason string) bool {
+	return slices.ContainsFunc(details, func(d map[string]any) bool { return text(d, "reason") == reason })
 }
 
 // blockMarkers follow the Gemini API "generation blocked" codes.
