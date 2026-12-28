@@ -251,3 +251,44 @@ func TestEmbed_SDKErrorIsMapped(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestGenerate_ParamsWinOverProviderOptions(t *testing.T) {
+	t.Parallel()
+
+	var got *genai.GenerateContentConfig
+
+	c := newClient(aiprovider.TierConsumer, &fakeModels{gen: func(_ string, _ []*genai.Content, cfg *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+		got = cfg
+
+		return textResp("hi"), nil
+	}})
+	c.ep.Params = []byte(`{"temperature":0,"max_output_tokens":50}`)
+	c.ep.ProviderOptions = []byte(`{"gemini":{"temperature":1,"maxOutputTokens":10,"topK":3}}`)
+
+	if _, _, err := c.Generate(t.Context(), aiprovider.LLMRequest{Messages: userMsg("x")}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Temperature == nil || *got.Temperature != 0 || got.MaxOutputTokens != 50 || got.TopK == nil || *got.TopK != 3 {
+		t.Errorf("cfg = %+v", got)
+	}
+}
+
+func TestGenerate_ToolCallAlwaysHasAnID(t *testing.T) {
+	t.Parallel()
+
+	c := newClient(aiprovider.TierConsumer, &fakeModels{gen: func(string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+		return &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Parts: []*genai.Part{
+			{FunctionCall: &genai.FunctionCall{Name: "f"}}, {FunctionCall: &genai.FunctionCall{Name: "f"}},
+		}}}}}, nil
+	}})
+
+	out, _, err := c.Generate(t.Context(), aiprovider.LLMRequest{Messages: userMsg("x")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if calls := out.Message.ToolCalls; calls[0].ID == "" || calls[0].ID == calls[1].ID {
+		t.Errorf("tool calls = %+v", calls)
+	}
+}

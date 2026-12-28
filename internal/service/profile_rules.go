@@ -172,8 +172,8 @@ func checkConnection(ctx context.Context, tx store.ProfileTx, p *model.Profile) 
 }
 
 // checkProviderFields checks what depends on the provider of the connection:
-// the model and the section of provider_options.
-func checkProviderFields(
+// the model, the params and the section of provider_options.
+func (s *ProfileService) checkProviderFields(
 	ctx context.Context, tx store.ProfileTx, p *model.Profile, conn *model.Connection,
 ) error {
 	for vendor, options := range p.ProviderOptions {
@@ -199,7 +199,7 @@ func checkProviderFields(
 		)
 	}
 
-	return nil
+	return s.vendor.CheckSettings(p, conn, m)
 }
 
 // referenceError reports a missing referenced resource as a failed

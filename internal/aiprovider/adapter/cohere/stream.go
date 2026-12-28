@@ -18,7 +18,7 @@ const maxEventLine = 4 << 20
 // Stream implements aiprovider.LLMClient. ctx bounds the whole stream: when it
 // ends, the connection closes and a blocked Recv returns.
 func (c *client) Stream(ctx context.Context, req aiprovider.LLMRequest) (aiprovider.LLMStream, error) {
-	r, err := buildRequest(c.model, req, c.ep.ProviderOptions)
+	r, err := c.prepare(req)
 	if err != nil {
 		return nil, err
 	}

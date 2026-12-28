@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,10 +48,7 @@ func NewConnector(cipher Decrypter, google GoogleTokens) *Connector {
 
 // Target opens the secret of the connection, conn.EncryptedSecret, for one call.
 func (c *Connector) Target(ctx context.Context, conn *model.Connection) (Target, error) {
-	target := Target{
-		Descriptor: aiprovider.Descriptor{Provider: conn.Provider, Tier: providerTier(conn.Tier)},
-		Endpoint:   aiprovider.Endpoint{BaseURL: valueOf(conn.BaseURL), Region: valueOf(conn.Region)},
-	}
+	target := placeOf(conn)
 
 	if conn.Credentials == nil {
 		target.Credential = aiprovider.NewCredential(aiprovider.CredentialNone, "")
@@ -86,6 +84,58 @@ func (c *Connector) Target(ctx context.Context, conn *model.Connection) (Target,
 	}
 
 	return target, nil
+}
+
+// placeOf is the target of a connection without its credential.
+func placeOf(conn *model.Connection) Target {
+	return Target{
+		Descriptor: aiprovider.Descriptor{Provider: conn.Provider, Tier: providerTier(conn.Tier)},
+		Endpoint:   aiprovider.Endpoint{BaseURL: valueOf(conn.BaseURL), Region: valueOf(conn.Region)},
+	}
+}
+
+// formOf is a target of the same form as Target gives, with a made-up secret. It is
+// enough to build a client and opens no secret and asks Google for no token.
+func formOf(conn *model.Connection) Target {
+	const secret = "not-a-secret"
+
+	target := placeOf(conn)
+	target.Credential = aiprovider.NewCredential(aiprovider.CredentialNone, "")
+
+	if conn.Credentials == nil {
+		return target
+	}
+
+	switch conn.Credentials.Type {
+	case model.CredentialsAPIKey:
+		target.Credential = aiprovider.NewCredential(aiprovider.CredentialAPIKey, secret)
+	case model.CredentialsGCPServiceAccount:
+		target.Credential = aiprovider.NewCredential(aiprovider.CredentialBearer, secret)
+		target.Endpoint.Project = conn.Credentials.ProjectID
+	case model.CredentialsAzureAD: // no adapter takes it yet
+	}
+
+	return target
+}
+
+// profileEndpoint adds the model and the settings of a profile to the endpoint of its
+// connection.
+func profileEndpoint(ep aiprovider.Endpoint, p *model.Profile, modelName string) (aiprovider.Endpoint, error) {
+	ep.ModelName = modelName
+	ep.ProviderStorageDisabled = p.ProviderStorageDisabled
+
+	var err error
+	if ep.Params, err = json.Marshal(configOf(p).Params); err != nil {
+		return aiprovider.Endpoint{}, err
+	}
+
+	if len(p.ProviderOptions) > 0 {
+		if ep.ProviderOptions, err = json.Marshal(p.ProviderOptions); err != nil {
+			return aiprovider.Endpoint{}, err
+		}
+	}
+
+	return ep, nil
 }
 
 func (c *Connector) open(ctx context.Context, sealed []byte) (string, error) {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
@@ -21,17 +22,11 @@ type state struct {
 	Signatures [][]byte `json:"signatures"`
 }
 
-// buildRequest converts one Hub request into SDK contents and config.
-// providerOptions is the profile's provider_options; the allowed keys of its
-// "gemini" object fill GenerateContentConfig.
-func buildRequest(req aiprovider.LLMRequest, providerOptions json.RawMessage) ([]*genai.Content, *genai.GenerateContentConfig, error) {
+// buildRequest converts one Hub request into SDK contents and adds the rest of it to
+// cfg, which holds the settings of the profile.
+func buildRequest(req aiprovider.LLMRequest, cfg *genai.GenerateContentConfig) ([]*genai.Content, error) {
 	if len(req.Messages) == 0 {
-		return nil, nil, aiprovider.InvalidRequest(errors.New("gemini: messages are empty"))
-	}
-
-	cfg, err := configFromOptions(providerOptions)
-	if err != nil {
-		return nil, nil, err
+		return nil, aiprovider.InvalidRequest(errors.New("gemini: messages are empty"))
 	}
 
 	contents := make([]*genai.Content, 0, len(req.Messages))
@@ -39,7 +34,7 @@ func buildRequest(req aiprovider.LLMRequest, providerOptions json.RawMessage) ([
 	for _, m := range req.Messages {
 		c, err := messageToContent(m)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 
 		contents = append(contents, c)
@@ -58,7 +53,7 @@ func buildRequest(req aiprovider.LLMRequest, providerOptions json.RawMessage) ([
 		cfg.ResponseJsonSchema = req.ResponseSchema
 	}
 
-	return contents, cfg, nil
+	return contents, nil
 }
 
 func configFromOptions(raw json.RawMessage) (*genai.GenerateContentConfig, error) {
@@ -275,7 +270,13 @@ func toolCall(fc *genai.FunctionCall) aiprovider.ToolCall {
 		args = []byte(`{}`)
 	}
 
-	return aiprovider.ToolCall{ID: fc.ID, Name: fc.Name, Args: args}
+	// Some models leave the id out, but a result is matched to its call by it.
+	id := fc.ID
+	if id == "" {
+		id = uuid.NewString()
+	}
+
+	return aiprovider.ToolCall{ID: id, Name: fc.Name, Args: args}
 }
 
 // stateOf keeps signatures only when at least one is present.

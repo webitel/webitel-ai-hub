@@ -78,4 +78,4 @@ func parseOptions(raw json.RawMessage, opts any) error {
 }
 
 // safetyModes are the values Cohere accepts for safety_mode.
-var safetyModes = map[string]bool{"CONTEXTUAL": true, "STRICT": true, "OFF": true}
+var safetyModes = map[string]bool{"": true, "CONTEXTUAL": true, "STRICT": true, "OFF": true}

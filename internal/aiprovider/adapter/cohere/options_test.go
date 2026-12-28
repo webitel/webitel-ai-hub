@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
@@ -81,5 +82,51 @@ func TestGenerate_ThinkingAndPriorityReachTheWire(t *testing.T) {
 	body := v.body(0)
 	if got, ok := body["thinking"].(map[string]any); !ok || got["type"] != "disabled" || body["priority"] != float64(5) {
 		t.Errorf("body = %v", body)
+	}
+}
+
+// A profile is checked by building its client, so the constructor refuses what the
+// call would refuse.
+func TestConstructorsRefuseUnusableSettings(t *testing.T) {
+	t.Parallel()
+
+	adapter := Consumer(&http.Client{})
+	llm := builds(adapter.LLM)
+	embed := builds(adapter.Embed)
+	rerank := builds(adapter.Rerank)
+
+	for _, tt := range []struct {
+		name            string
+		build           func(aiprovider.Endpoint) error
+		options, params string
+		ok              bool
+	}{
+		{"llm", llm, ``, ``, true},
+		{"llm", llm, `{"safety_mode":"OFF","thinking":{"type":"enabled"}}`, `{"temperature":0.5}`, true},
+		{"llm", llm, `{"safety_mode":"off"}`, ``, false},
+		{"llm", llm, `{"thinking":{"type":"on"}}`, ``, false},
+		{"llm", llm, ``, `{"temperature":"hot"}`, false},
+		{"embed", embed, `{"truncate":"END"}`, ``, true},
+		{"embed", embed, `{"truncate":"MIDDLE"}`, ``, false},
+		{"rerank", rerank, `{"priority":1}`, ``, true},
+		{"rerank", rerank, `{"temperature":1}`, ``, false},
+	} {
+		ep := aiprovider.Endpoint{ModelName: "m", Params: []byte(tt.params)}
+		if tt.options != "" {
+			ep.ProviderOptions = []byte(`{"cohere":` + tt.options + `}`)
+		}
+
+		if err := tt.build(ep); tt.ok != (err == nil) || !tt.ok && !errors.Is(err, aiprovider.ErrInvalidRequest) {
+			t.Errorf("%s with options %s and params %s: %v", tt.name, tt.options, tt.params, err)
+		}
+	}
+}
+
+// builds reports why a constructor refuses an endpoint.
+func builds[C any](constructor registry.Constructor[C]) func(aiprovider.Endpoint) error {
+	return func(ep aiprovider.Endpoint) error {
+		_, err := constructor(ep, aiprovider.NewCredential(aiprovider.CredentialAPIKey, "k"))
+
+		return err
 	}
 }

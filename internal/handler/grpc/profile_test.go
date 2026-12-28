@@ -774,3 +774,68 @@ func TestProfileModelIsCheckedWithProvider(t *testing.T) {
 	_, err = setup.update(created.GetId(), &aiv1.Profile{Model: another}, "model")
 	wantError(t, err, codes.FailedPrecondition, "ai_hub.profile.model_unavailable")
 }
+
+// Such a profile would fail only when a call comes.
+func TestProfileSettingsSuitTheModel(t *testing.T) {
+	setup := newProfileSetup(t)
+
+	const (
+		realtime = aiv1.CapabilityType_CAPABILITY_TYPE_REALTIME
+		id       = "ai_hub.profile.settings_invalid"
+	)
+
+	setup.models[realtime] = createModel(t, "gemini", aiv1.Tier_TIER_CONSUMER, realtime)
+
+	options := func(values map[string]any) *structpb.Struct {
+		return object(t, map[string]any{"gemini": values})
+	}
+
+	for typ, wrong := range map[aiv1.CapabilityType]*structpb.Struct{
+		llm:       options(map[string]any{"temprature": 1}),
+		tts:       options(map[string]any{"topK": 1}),
+		embedding: options(map[string]any{"autoTruncate": false}),
+		realtime:  options(map[string]any{"voice": "Kore"}),
+	} {
+		p := setup.profile("wrong", typ)
+		p.ProviderOptions = wrong
+
+		if typ == embedding {
+			p.EmbeddingDimensions = 8
+		}
+
+		_, err := setup.create(p)
+		wantError(t, err, codes.InvalidArgument, id)
+	}
+
+	created := setup.mustCreate(t, setup.profile("right", llm))
+
+	_, err := setup.update(created.GetId(), &aiv1.Profile{ProviderOptions: options(map[string]any{"topk": "x"})}, "provider_options")
+	wantError(t, err, codes.InvalidArgument, id)
+}
+
+// A rule can appear after a profile was saved, and a new model can bring its own.
+func TestProfileWithOldSettingsStaysManageable(t *testing.T) {
+	setup := newProfileSetup(t)
+	id := setup.mustCreate(t, setup.profile("old", llm)).GetId()
+
+	if _, err := api.db.Exec(`UPDATE ai.profile SET provider_options = '{"gemini": {"gone": 1}}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := setup.update(id, &aiv1.Profile{Name: "renamed"}, "name"); err != nil {
+		t.Errorf("rename: %v", err)
+	}
+
+	if err := setup.disable(id); err != nil {
+		t.Errorf("disable: %v", err)
+	}
+
+	params := object(t, map[string]any{"temperature": 0.5})
+
+	_, err := setup.update(id, &aiv1.Profile{Params: params}, "params")
+	wantError(t, err, codes.InvalidArgument, "ai_hub.profile.settings_invalid")
+
+	if _, err := setup.update(id, &aiv1.Profile{Params: params}, "params", "provider_options"); err != nil {
+		t.Errorf("params with the old options removed: %v", err)
+	}
+}

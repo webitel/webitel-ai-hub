@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/adapter/gemini"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
@@ -22,8 +24,15 @@ type vendor struct {
 }
 
 func newVendor(db *sql.DB) (*registry.Registry, error) {
+	// The settings of a profile are checked by the real adapter.
+	adapter := gemini.Consumer(&http.Client{})
+
 	return registry.New(registry.Adapter{
 		Descriptor: aiprovider.Descriptor{Provider: "gemini", Tier: aiprovider.TierConsumer},
+		LLM:        adapter.LLM,
+		Embed:      adapter.Embed,
+		TTS:        adapter.TTS,
+		Realtime:   adapter.Realtime,
 		Models: func(_ aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.ModelsClient, error) {
 			return vendor{db: db, key: cred.Secret()}, nil
 		},

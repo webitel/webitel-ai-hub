@@ -17,18 +17,9 @@ type state struct {
 }
 
 // buildRequest converts one Hub request into a chat request.
-func buildRequest(model string, req aiprovider.LLMRequest, providerOptions json.RawMessage) (*chatRequest, error) {
+func buildRequest(model string, req aiprovider.LLMRequest, opts options) (*chatRequest, error) {
 	if len(req.Messages) == 0 {
 		return nil, aiprovider.InvalidRequest(errors.New("cohere: messages are empty"))
-	}
-
-	var opts options
-	if err := parseOptions(providerOptions, &opts); err != nil {
-		return nil, err
-	}
-
-	if opts.Thinking != nil && !thinkingTypes[opts.Thinking.Type] {
-		return nil, aiprovider.InvalidRequest(fmt.Errorf("cohere: provider options: thinking type %q", opts.Thinking.Type))
 	}
 
 	msgs, err := messages(req)
@@ -49,14 +40,7 @@ func buildRequest(model string, req aiprovider.LLMRequest, providerOptions json.
 		P:                opts.P,
 		Thinking:         opts.Thinking,
 		Priority:         opts.Priority,
-	}
-
-	if opts.SafetyMode != "" {
-		if !safetyModes[opts.SafetyMode] {
-			return nil, aiprovider.InvalidRequest(fmt.Errorf("cohere: provider options: safety_mode %q", opts.SafetyMode))
-		}
-
-		out.SafetyMode = opts.SafetyMode
+		SafetyMode:       opts.SafetyMode,
 	}
 
 	if out.Tools, err = tools(req.Tools); err != nil {

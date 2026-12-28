@@ -96,6 +96,63 @@ func (p *ModelProbe) list(ctx context.Context, conn *model.Connection) ([]aiprov
 	return client.ListModels(ctx)
 }
 
+// settingsChecks build the client a call of each profile type uses.
+var settingsChecks = map[int16]settingsCheck{
+	model.TypeLLM:       buildOnly((*registry.Registry).LLM),
+	model.TypeTTS:       buildOnly((*registry.Registry).TTS),
+	model.TypeSTT:       buildOnly((*registry.Registry).Transcribe),
+	model.TypeEmbedding: buildOnly((*registry.Registry).Embed),
+	model.TypeRealtime:  buildOnly((*registry.Registry).Realtime),
+	model.TypeReranker:  buildOnly((*registry.Registry).Rerank),
+}
+
+type settingsCheck func(*registry.Registry, aiprovider.Descriptor, aiprovider.Endpoint, aiprovider.Credential) error
+
+func buildOnly[C any](
+	bind func(*registry.Registry, aiprovider.Descriptor, aiprovider.Endpoint, aiprovider.Credential) (C, error),
+) settingsCheck {
+	return func(r *registry.Registry, d aiprovider.Descriptor, ep aiprovider.Endpoint, cred aiprovider.Credential) error {
+		_, err := bind(r, d, ep, cred)
+
+		return err
+	}
+}
+
+// CheckSettings refuses params and provider options the model of the profile cannot
+// work with. It builds the client a call would use, which asks no provider.
+func (p *ModelProbe) CheckSettings(profile *model.Profile, conn *model.Connection, m *model.Model) error {
+	check, ok := settingsChecks[profile.Type]
+	if !ok {
+		return nil
+	}
+
+	target := formOf(conn)
+
+	ep, err := profileEndpoint(target.Endpoint, profile, m.Name)
+	if err != nil {
+		return err
+	}
+
+	err = check(p.adapters, target.Descriptor, ep, target.Credential)
+
+	switch {
+	case errors.Is(err, registry.ErrUnsupported):
+		return nil // the adapter may come later; a call says so
+	case errors.Is(err, aiprovider.ErrInvalidRequest):
+		// The message of err names only its class, the cause says what is wrong. It
+		// comes from the adapter: no provider was asked.
+		reason := errors.Cause(err)
+		if reason == nil {
+			reason = err
+		}
+
+		return errors.InvalidArgument("the settings do not suit the model: "+reason.Error(),
+			errors.WithID("ai_hub.profile.settings_invalid"), errors.WithValue("model", m.Name))
+	default:
+		return err
+	}
+}
+
 func ignoreNotFound(err error) error {
 	if errors.Code(err) == codes.NotFound {
 		return nil

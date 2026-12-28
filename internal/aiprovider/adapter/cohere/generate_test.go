@@ -144,16 +144,11 @@ func TestGenerate_BadProviderOptionsAreInvalidRequests(t *testing.T) {
 		"not an object":   `[1]`,
 		"bad safety mode": `{"cohere":{"safety_mode":"LAX"}}`,
 	} {
-		v := newVendor(t, jsonReply(200, textReply))
-		llm := llmFor(t, v, aiprovider.Endpoint{ProviderOptions: json.RawMessage(raw)})
+		ep := aiprovider.Endpoint{ModelName: "m", ProviderOptions: json.RawMessage(raw)}
 
-		_, _, err := llm.Generate(context.Background(), aiprovider.LLMRequest{Messages: []aiprovider.Message{userText("hi")}})
+		_, err := Consumer(&http.Client{}).LLM(ep, aiprovider.NewCredential(aiprovider.CredentialAPIKey, "k"))
 		if !errors.Is(err, aiprovider.ErrInvalidRequest) {
 			t.Errorf("%s: err = %v, want ErrInvalidRequest", name, err)
-		}
-
-		if v.calls() != 0 {
-			t.Errorf("%s: vendor calls = %d, want 0", name, v.calls())
 		}
 	}
 }
@@ -487,5 +482,24 @@ func TestGenerate_IgnoresStateOfAnotherProvider(t *testing.T) {
 
 	if _, has := assistant["tool_plan"]; has {
 		t.Errorf("assistant message = %v, want no tool_plan", assistant)
+	}
+}
+
+func TestGenerate_ParamsWinOverProviderOptions(t *testing.T) {
+	t.Parallel()
+
+	v := newVendor(t, jsonReply(200, textReply))
+	llm := llmFor(t, v, aiprovider.Endpoint{
+		Params:          json.RawMessage(`{"temperature":0,"max_output_tokens":50}`),
+		ProviderOptions: json.RawMessage(`{"cohere":{"temperature":1,"max_tokens":10,"k":3}}`),
+	})
+
+	if _, _, err := llm.Generate(t.Context(), aiprovider.LLMRequest{Messages: []aiprovider.Message{userText("hi")}}); err != nil {
+		t.Fatal(err)
+	}
+
+	body := v.body(0)
+	if body["temperature"] != 0.0 || body["max_tokens"] != 50.0 || body["k"] != 3.0 {
+		t.Errorf("body = %v", body)
 	}
 }

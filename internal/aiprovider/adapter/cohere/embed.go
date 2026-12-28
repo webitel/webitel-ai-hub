@@ -15,6 +15,19 @@ var embedTypes = map[aiprovider.EmbedInputType]string{
 	aiprovider.EmbedInputTypeClustering:     "clustering",
 }
 
+func (c *client) embedSettings() (embedOptions, error) {
+	var opts embedOptions
+	if err := parseOptions(c.ep.ProviderOptions, &opts); err != nil {
+		return embedOptions{}, err
+	}
+
+	if !truncateModes[opts.Truncate] {
+		return embedOptions{}, aiprovider.InvalidRequest(fmt.Errorf("cohere: provider options: truncate %q", opts.Truncate))
+	}
+
+	return opts, nil
+}
+
 // Embed implements aiprovider.EmbedClient with one call. The runtime keeps a
 // request within the limits of the model with aiprovider.Batched.
 func (c *client) Embed(ctx context.Context, req aiprovider.EmbedRequest) (aiprovider.EmbedResponse, aiprovider.EmbedUsage, error) {
@@ -29,13 +42,9 @@ func (c *client) Embed(ctx context.Context, req aiprovider.EmbedRequest) (aiprov
 		return aiprovider.EmbedResponse{}, aiprovider.EmbedUsage{}, aiprovider.InvalidRequest(fmt.Errorf("cohere: embed input type %d is not supported", req.InputType))
 	}
 
-	var opts embedOptions
-	if err := parseOptions(c.ep.ProviderOptions, &opts); err != nil {
+	opts, err := c.embedSettings()
+	if err != nil {
 		return aiprovider.EmbedResponse{}, aiprovider.EmbedUsage{}, err
-	}
-
-	if !truncateModes[opts.Truncate] {
-		return aiprovider.EmbedResponse{}, aiprovider.EmbedUsage{}, aiprovider.InvalidRequest(fmt.Errorf("cohere: provider options: truncate %q", opts.Truncate))
 	}
 
 	call := embedRequest{

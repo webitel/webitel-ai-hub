@@ -37,23 +37,34 @@ func newAdapter(tier aiprovider.Tier, hc *http.Client) registry.Adapter {
 			// The list needs no model, unlike every other capability.
 			return asClient[aiprovider.ModelsClient](f.client(tier, ep, cred))
 		},
-		LLM:    bind[aiprovider.LLMClient](f, tier),
-		Embed:  bind[aiprovider.EmbedClient](f, tier),
-		Rerank: bind[aiprovider.RerankClient](f, tier),
+		LLM:    bind[aiprovider.LLMClient](f, tier, (*client).chatSettings),
+		Embed:  bind[aiprovider.EmbedClient](f, tier, (*client).embedSettings),
+		Rerank: bind[aiprovider.RerankClient](f, tier, (*client).rerankSettings),
 	}
 }
 
 // bind returns the constructor of a capability that calls one model. The
-// constructor validates the connection without any network call.
-func bind[C any](f factory, tier aiprovider.Tier) registry.Constructor[C] {
+// constructor validates the connection and the settings without any network call.
+// settings is what the capability itself reads the settings with, so both accept
+// the same ones.
+func bind[C, S any](f factory, tier aiprovider.Tier, settings func(*client) (S, error)) registry.Constructor[C] {
 	return func(ep aiprovider.Endpoint, cred aiprovider.Credential) (C, error) {
-		if ep.ModelName == "" {
-			var zero C
+		var zero C
 
+		if ep.ModelName == "" {
 			return zero, aiprovider.InvalidRequest(errors.New("cohere: model is empty"))
 		}
 
-		return asClient[C](f.client(tier, ep, cred))
+		c, err := f.client(tier, ep, cred)
+		if err != nil {
+			return zero, err
+		}
+
+		if _, err := settings(c); err != nil {
+			return zero, err
+		}
+
+		return asClient[C](c, nil)
 	}
 }
 

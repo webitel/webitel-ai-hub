@@ -59,7 +59,7 @@ func (s *ProfileService) Create(
 			return err
 		}
 
-		if err := checkProviderFields(ctx, tx, &p, conn); err != nil {
+		if err := s.checkProviderFields(ctx, tx, &p, conn); err != nil {
 			return err
 		}
 
@@ -110,13 +110,14 @@ func (s *ProfileService) Update(
 			return err
 		}
 
-		if slices.Contains(mask, "model") || slices.Contains(mask, "provider_options") {
+		// A profile saved before a rule appeared can still be renamed or disabled.
+		if slices.ContainsFunc(mask, dependsOnProvider) {
 			conn, err := tx.Connection(ctx, p.DomainID, p.ConnectionID)
 			if err != nil {
 				return err
 			}
 
-			if err := checkProviderFields(ctx, tx, p, conn); err != nil {
+			if err := s.checkProviderFields(ctx, tx, p, conn); err != nil {
 				return err
 			}
 		}
@@ -142,6 +143,10 @@ func (s *ProfileService) Update(
 
 		return tx.ClearDefault(ctx, p)
 	})
+}
+
+func dependsOnProvider(field string) bool {
+	return field == "model" || field == "params" || field == "provider_options"
 }
 
 // checkNewModel asks the provider about the model a profile is about to switch to.

@@ -78,14 +78,42 @@ func (c *client) prepare(req aiprovider.LLMRequest) (string, []*genai.Content, *
 		return "", nil, nil, err
 	}
 
-	contents, cfg, err := buildRequest(req, c.ep.ProviderOptions)
+	cfg, err := c.generateConfig()
 	if err != nil {
 		return "", nil, nil, err
 	}
 
-	cfg.Store = c.store()
+	contents, err := buildRequest(req, cfg)
+	if err != nil {
+		return "", nil, nil, err
+	}
 
 	return model, contents, cfg, nil
+}
+
+// generateConfig returns the options and params of the profile.
+func (c *client) generateConfig() (*genai.GenerateContentConfig, error) {
+	cfg, err := configFromOptions(c.ep.ProviderOptions)
+	if err != nil {
+		return nil, err
+	}
+
+	params, err := c.ep.DecodeParams()
+	if err != nil {
+		return nil, err
+	}
+
+	if params.Temperature != nil {
+		cfg.Temperature = new(float32(*params.Temperature))
+	}
+
+	if params.MaxOutputTokens != nil {
+		cfg.MaxOutputTokens = *params.MaxOutputTokens
+	}
+
+	cfg.Store = c.store()
+
+	return cfg, nil
 }
 
 // store is the store parameter of a generate call: false when the profile turns
@@ -105,7 +133,7 @@ func (c *client) Embed(ctx context.Context, req aiprovider.EmbedRequest) (aiprov
 		return aiprovider.EmbedResponse{}, aiprovider.EmbedUsage{}, err
 	}
 
-	if err := decodeOptions(c.ep.ProviderOptions, &embedOptions{}); err != nil {
+	if _, err := c.embedSettings(); err != nil {
 		return aiprovider.EmbedResponse{}, aiprovider.EmbedUsage{}, err
 	}
 
@@ -128,6 +156,14 @@ func (c *client) Embed(ctx context.Context, req aiprovider.EmbedRequest) (aiprov
 	out.Meta.ResponseModel = model
 
 	return out, usage, nil
+}
+
+func (c *client) embedSettings() (embedOptions, error) {
+	var opts embedOptions
+
+	err := decodeOptions(c.ep.ProviderOptions, &opts)
+
+	return opts, err
 }
 
 var (
