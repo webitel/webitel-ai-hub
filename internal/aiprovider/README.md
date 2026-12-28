@@ -7,7 +7,8 @@ The vendor port of the on-box Hub runtime. Hub code never calls a vendor from `s
 An adapter is a struct with one constructor per capability. The runtime asks the registry for a client bound to one call, then calls it.
 
 ```go
-reg, err := registry.New(gemini.Consumer(), cohere.Consumer()) // once, at startup
+// hc is the *http.Client of go-kit httpclient, built with an egress policy.
+reg, err := registry.New(gemini.Consumer(hc), cohere.Consumer(hc)) // once, at startup
 
 llm, err := reg.LLM(
     aiprovider.Descriptor{Provider: "gemini", Tier: aiprovider.TierConsumer},
@@ -145,9 +146,9 @@ On an error, return the usage the vendor already reported together with the erro
 Rules that apply to every adapter:
 
 - **Credential.** Send it by `Type`. Read the value with `Secret()`. A `Credential` prints as `***` in every formatter (`String`, `GoString`, `slog`, JSON), and a client that holds one prints only an address; never log `Secret()`.
-- **Base URL.** `Endpoint.BaseURL` is set by a domain admin, so it may point inside the network. Call the vendor with the `*http.Client` of go-kit `infra/transport/httpclient` with an egress policy: the whole client, not only its `Transport`, or the redirect checks are lost. Dial a WebSocket through `infra/transport/egress`. Private targets (a local `openai_compatible`) are allowed by `Allow` in the service config.
+- **Base URL.** `Endpoint.BaseURL` is set by a domain admin, so it may point inside the network. Call the vendor with the `*http.Client` of go-kit `infra/transport/httpclient` with an egress policy: the whole client, not only its `Transport`, or the redirect checks are lost. Dial a WebSocket through `infra/transport/egress`. Gemini Live is the exception: the SDK dials with its own global dialer, so the adapter refuses a `BaseURL` for Realtime. Private targets (a local `openai_compatible`) are allowed by `Allow` in the service config.
 - **Parts.** Reject `PartUnspecified`.
-- **Provider storage.** With `Endpoint.ProviderStorageDisabled` send `store=false` and do not enable stateful vendor features (background mode, stored conversations, explicit caching).
+- **Provider storage.** With `Endpoint.ProviderStorageDisabled` send `store=false` and do not enable stateful vendor features (background mode, stored conversations, explicit caching). `gemini` consumer sends it on Generate, Stream and Synthesize; Agent Platform has no such parameter, the project settings decide.
 - **State.** Return the vendor state the next turn needs in `Message.State` (reasoning items, thought signatures). Ignore state whose `Provider` is not yours.
 - **Embed.** `Embed` makes one vendor call and is safe for concurrent use. The adapter holds no batch limits; the runtime wraps it in `Batched`, which splits the request, runs the calls with bounded parallelism, sums the usage, and returns finished vectors in a `*PartialEmbedError` when a call fails.
 
