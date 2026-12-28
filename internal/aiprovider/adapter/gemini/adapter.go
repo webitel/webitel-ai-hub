@@ -90,5 +90,5 @@ func connectSDK(ctx context.Context, cfg *genai.ClientConfig) (sdk, error) {
 		return sdk{}, err
 	}
 
-	return sdk{models: gc.Models, live: liveDialer{cfg: cfg, pingEvery: livePingInterval}}, nil
+	return sdk{models: gc.Models, live: resumingDialer{liveDialer{cfg: cfg, pingEvery: livePingInterval}}}, nil
 }

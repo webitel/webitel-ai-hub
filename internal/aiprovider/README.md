@@ -123,6 +123,8 @@ On an error, return the usage the vendor already reported together with the erro
 - `STTSession`: send audio from one goroutine and call `Recv` from another. `CloseSend` flushes the audio; `Recv` then returns the remaining transcripts and `io.EOF`.
 - `RealtimeSession.Recv` returns `io.EOF` on a clean end and a provider error otherwise.
 - `EventUsage` carries the increment since the previous `EventUsage` of the session, not a running total.
+- A session outlives its connection. Gemini Live closes one after about 10 minutes; the adapter opens the next with the handle of the session, repeats what the vendor has not heard and returns `EventReconnected`. It ends the session only when that fails.
+- Gemini drops the oldest turns when the context window is full (`contextWindowCompression`, on by default). A profile sets its limits in `provider_options`; an empty object turns it off, and an audio session then ends after 15 minutes.
 - Vendors that omit audio seconds (Gemini Live) share `MediaMeter`: the adapter feeds it the audio it sends and receives and reads durations from `Snapshot`. `PCMDuration` converts 16-bit mono PCM bytes to a `time.Duration`.
 
 ## Write an adapter

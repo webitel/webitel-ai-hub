@@ -105,6 +105,7 @@ func (d liveDialer) setup(model string, cfg *genai.LiveConnectConfig) *genai.Liv
 		SystemInstruction:        cfg.SystemInstruction,
 		Tools:                    cfg.Tools,
 		RealtimeInputConfig:      cfg.RealtimeInputConfig,
+		SessionResumption:        cfg.SessionResumption,
 		ContextWindowCompression: cfg.ContextWindowCompression,
 		InputAudioTranscription:  cfg.InputAudioTranscription,
 		OutputAudioTranscription: cfg.OutputAudioTranscription,

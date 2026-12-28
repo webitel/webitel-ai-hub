@@ -14,6 +14,11 @@ import (
 func (s *liveSession) events(msg *genai.LiveServerMessage) []aiprovider.Event {
 	out := make([]aiprovider.Event, 0, 4)
 
+	// The setup of the first connection is confirmed before the session is opened.
+	if msg.SetupComplete != nil {
+		return reconnectedEvents(msg.ServerContent)
+	}
+
 	if sc := msg.ServerContent; sc != nil {
 		out = append(out, s.contentEvents(sc)...)
 	}
@@ -140,4 +145,22 @@ func audioTokens(details []*genai.ModalityTokenCount) int64 {
 	}
 
 	return total
+}
+
+func reconnectedEvents(sc *genai.LiveServerContent) []aiprovider.Event {
+	out := []aiprovider.Event{{Type: aiprovider.EventReconnected}}
+
+	if sc == nil {
+		return out
+	}
+
+	if sc.InputTranscription != nil {
+		out[0].Text = sc.InputTranscription.Text
+	}
+
+	if sc.Interrupted {
+		out = append(out, aiprovider.Event{Type: aiprovider.EventInterrupted})
+	}
+
+	return out
 }

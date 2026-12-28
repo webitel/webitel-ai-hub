@@ -80,7 +80,8 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 		ResponseModalities:       opts.ResponseModalities,
 		SpeechConfig:             opts.SpeechConfig,
 		RealtimeInputConfig:      opts.RealtimeInputConfig,
-		ContextWindowCompression: opts.ContextWindowCompression,
+		ContextWindowCompression: compression(opts.ContextWindowCompression),
+		SessionResumption:        &genai.SessionResumptionConfig{}, // asks for the handles; see resumingDialer
 	}
 
 	if params.Temperature != nil {
@@ -122,6 +123,24 @@ func addDialog(lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) {
 	}
 
 	lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+}
+
+// compression lets a session go on when the audio no longer fits the context window:
+// the oldest turns are dropped. Without it Gemini ends an audio session after 15
+// minutes. A profile changes the limits, and turns it off with an empty object.
+func compression(profile *genai.ContextWindowCompressionConfig) *genai.ContextWindowCompressionConfig {
+	switch {
+	case profile == nil:
+		return &genai.ContextWindowCompressionConfig{SlidingWindow: &genai.SlidingWindow{}}
+	case *profile == genai.ContextWindowCompressionConfig{}:
+		return nil
+	case profile.SlidingWindow == nil: // the only mechanism there is
+		return &genai.ContextWindowCompressionConfig{
+			TriggerTokens: profile.TriggerTokens, SlidingWindow: &genai.SlidingWindow{},
+		}
+	default:
+		return profile
+	}
 }
 
 // withVoice puts the voice and the language of the profile over the speech
