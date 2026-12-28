@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -119,13 +120,22 @@ func formOf(conn *model.Connection) Target {
 }
 
 // profileEndpoint adds the model and the settings of a profile to the endpoint of its
-// connection.
-func profileEndpoint(ep aiprovider.Endpoint, p *model.Profile, modelName string) (aiprovider.Endpoint, error) {
+// connection. overrides are the params of one call.
+func profileEndpoint(
+	ep aiprovider.Endpoint, p *model.Profile, modelName string, overrides map[string]any,
+) (aiprovider.Endpoint, error) {
 	ep.ModelName = modelName
 	ep.ProviderStorageDisabled = p.ProviderStorageDisabled
 
+	values := maps.Clone(configOf(p).Params)
+	if values == nil {
+		values = make(map[string]any, len(overrides))
+	}
+
+	maps.Copy(values, overrides)
+
 	var err error
-	if ep.Params, err = json.Marshal(configOf(p).Params); err != nil {
+	if ep.Params, err = json.Marshal(values); err != nil {
 		return aiprovider.Endpoint{}, err
 	}
 

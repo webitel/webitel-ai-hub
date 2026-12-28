@@ -29,14 +29,27 @@ func newVendor(db *sql.DB) (*registry.Registry, error) {
 
 	return registry.New(registry.Adapter{
 		Descriptor: aiprovider.Descriptor{Provider: "gemini", Tier: aiprovider.TierConsumer},
-		LLM:        adapter.LLM,
-		Embed:      adapter.Embed,
-		TTS:        adapter.TTS,
-		Realtime:   adapter.Realtime,
+		LLM:        checkedBy(adapter.LLM),
+		Embed:      checkedBy(adapter.Embed),
+		Rerank:     bindVendor[aiprovider.RerankClient],
+		TTS:        checkedBy(adapter.TTS),
 		Models: func(_ aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.ModelsClient, error) {
 			return vendor{db: db, key: cred.Secret()}, nil
 		},
+		Realtime: adapter.Realtime,
 	})
+}
+
+// checkedBy builds the test client when the constructor of a real adapter accepts
+// the same endpoint.
+func checkedBy[C any](constructor registry.Constructor[C]) registry.Constructor[C] {
+	return func(ep aiprovider.Endpoint, cred aiprovider.Credential) (C, error) {
+		if c, err := constructor(ep, cred); err != nil {
+			return c, err
+		}
+
+		return bindVendor[C](ep, cred)
+	}
 }
 
 func (v vendor) ListModels(ctx context.Context) ([]aiprovider.Model, error) {
