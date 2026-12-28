@@ -1,0 +1,27 @@
+version: v2
+
+managed:
+  enabled: true
+  disable:
+    - file_option: go_package
+      module: buf.build/googleapis/googleapis
+  override:
+    - file_option: go_package
+      module: buf.build/webitel/general
+      value: buf.build/gen/go/webitel/general/protocolbuffers/go
+    - file_option: go_package
+      module: buf.build/bufbuild/protovalidate
+      value: buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate
+
+plugins:
+  - remote: buf.build/protocolbuffers/go:v1.36.12
+    out: .
+    opt: module=github.com/webitel/webitel-ai-hub
+  - remote: buf.build/grpc/go:v1.6.2
+    out: .
+    opt: module=github.com/webitel/webitel-ai-hub
+
+inputs:
+  - git_repo: "https://github.com/webitel/protos"
+    branch: "main"
+    subdir: ai
