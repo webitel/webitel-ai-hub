@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webitel/webitel-go-kit/appconfig"
 )
@@ -95,5 +96,13 @@ func TestRequireDSNAcceptsValue(t *testing.T) {
 
 	if err := cfg.requireDSN(); err != nil {
 		t.Fatalf("requireDSN() error = %v", err)
+	}
+}
+
+func TestCallDrain(t *testing.T) {
+	for budget, want := range map[int]time.Duration{defaultHealthStopTimeoutSec: 5 * time.Minute, 20: minCallDrain} {
+		if got := (HealthConfig{StopTimeout: budget}).CallDrainDuration(); got != want {
+			t.Errorf("budget %d s: drain = %s, want %s", budget, got, want)
+		}
 	}
 }

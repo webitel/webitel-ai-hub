@@ -49,6 +49,7 @@ type testAPI struct {
 	profiles    *handler.ProfileServer
 	models      *handler.ModelServer
 	inference   *handler.InferenceServer
+	calls       *service.InferenceService
 	ledger      *service.Ledger
 	spans       *tracetest.SpanRecorder
 }
@@ -164,6 +165,7 @@ func startAPI(dsn string) (func(), error) {
 		profiles:    handler.NewProfileServer(service.NewProfileService(profiles, probe)),
 		models:      handler.NewModelServer(service.NewModelService(models)),
 		inference:   handler.NewInferenceServer(inference),
+		calls:       inference,
 		ledger:      ledger,
 		spans:       spans,
 	}

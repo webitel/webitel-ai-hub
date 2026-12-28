@@ -18,7 +18,7 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/service"
 )
 
-// inferenceRequest is what every request of InferenceService has.
+// inferenceRequest is what every call of a profile has.
 type inferenceRequest interface {
 	GetProfile() *general.UUIDLookup
 	GetUsageContext() *aiv1.UsageContext
@@ -51,8 +51,7 @@ func callFromProto(ctx context.Context, req inferenceRequest) (service.Call, err
 
 func llmRequestFromProto(in *aiv1.TextGeneration) (aiprovider.LLMRequest, error) {
 	if in.GetPrompt() != nil {
-		return aiprovider.LLMRequest{}, errors.New("prompts from the prompt library are not supported yet",
-			errors.WithCode(codes.Unimplemented), errors.WithID("ai_hub.inference.prompt_unsupported"))
+		return aiprovider.LLMRequest{}, promptUnsupported()
 	}
 
 	// Providers want a user turn, so instructions without an input become one.
@@ -73,15 +72,8 @@ func llmRequestFromProto(in *aiv1.TextGeneration) (aiprovider.LLMRequest, error)
 		return aiprovider.LLMRequest{}, err
 	}
 
-	for _, t := range in.GetTools() {
-		schema, err := structToJSON(t.GetParameters())
-		if err != nil {
-			return aiprovider.LLMRequest{}, err
-		}
-
-		req.Tools = append(req.Tools, aiprovider.Tool{
-			Name: t.GetName(), Description: t.GetDescription(), Parameters: schema,
-		})
+	if req.Tools, err = toolsFromProto(in.GetTools()); err != nil {
+		return aiprovider.LLMRequest{}, err
 	}
 
 	for _, round := range in.GetToolRounds() {
@@ -94,6 +86,28 @@ func llmRequestFromProto(in *aiv1.TextGeneration) (aiprovider.LLMRequest, error)
 	}
 
 	return req, nil
+}
+
+func promptUnsupported() error {
+	return errors.New("prompts from the prompt library are not supported yet",
+		errors.WithCode(codes.Unimplemented), errors.WithID("ai_hub.inference.prompt_unsupported"))
+}
+
+func toolsFromProto(in []*aiv1.Tool) ([]aiprovider.Tool, error) {
+	var tools []aiprovider.Tool
+
+	for _, t := range in {
+		schema, err := structToJSON(t.GetParameters())
+		if err != nil {
+			return nil, err
+		}
+
+		tools = append(tools, aiprovider.Tool{
+			Name: t.GetName(), Description: t.GetDescription(), Parameters: schema, Background: t.GetBackground(),
+		})
+	}
+
+	return tools, nil
 }
 
 // toolRoundFromProto returns the answer of the model and the results of its calls.
@@ -144,15 +158,12 @@ func textResultToProto(resp aiprovider.LLMResponse) (*aiv1.TextResult, error) {
 	}
 
 	for _, c := range resp.Message.ToolCalls {
-		args := new(structpb.Struct)
-
-		if len(c.Args) > 0 {
-			if err := args.UnmarshalJSON(c.Args); err != nil {
-				return nil, aiprovider.Failed(err)
-			}
+		call, err := toolCallToProto(c)
+		if err != nil {
+			return nil, err
 		}
 
-		result.ToolCalls = append(result.ToolCalls, &aiv1.ToolCall{Id: c.ID, Name: c.Name, Args: args})
+		result.ToolCalls = append(result.ToolCalls, call)
 	}
 
 	if resp.Message.State != nil {
@@ -165,6 +176,18 @@ func textResultToProto(resp aiprovider.LLMResponse) (*aiv1.TextResult, error) {
 	}
 
 	return result, nil
+}
+
+func toolCallToProto(c aiprovider.ToolCall) (*aiv1.ToolCall, error) {
+	args := new(structpb.Struct)
+
+	if len(c.Args) > 0 {
+		if err := args.UnmarshalJSON(c.Args); err != nil {
+			return nil, aiprovider.Failed(err)
+		}
+	}
+
+	return &aiv1.ToolCall{Id: c.ID, Name: c.Name, Args: args}, nil
 }
 
 // structToJSON returns nil for an unset struct.

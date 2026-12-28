@@ -43,10 +43,10 @@ func newVendor(db *sql.DB) (*registry.Registry, error) {
 		Embed:      checkedBy(adapter.Embed),
 		Rerank:     bindVendor[aiprovider.RerankClient],
 		TTS:        checkedBy(adapter.TTS),
+		Realtime:   checkedBy(adapter.Realtime),
 		Models: func(_ aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.ModelsClient, error) {
 			return vendor{db: db, key: cred.Secret()}, nil
 		},
-		Realtime: adapter.Realtime,
 	}, registry.Adapter{
 		Descriptor: aiprovider.Descriptor{Provider: "cohere", Tier: aiprovider.TierConsumer},
 		LLM:        bindVendor[aiprovider.LLMClient],

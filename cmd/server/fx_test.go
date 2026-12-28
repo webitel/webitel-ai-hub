@@ -24,6 +24,7 @@ func TestNewApp(t *testing.T) {
 
 	cfg := &config.Config{
 		Service:  config.ServiceConfig{Addr: "127.0.0.1:0"},
+		Voice:    config.VoiceConfig{Addr: "127.0.0.1:0"},
 		Postgres: appconfig.Postgres{DSN: "postgres://localhost/webitel"},
 		Consul:   appconfig.Consul{Addr: strings.TrimPrefix(consul.URL, "http://")},
 	}

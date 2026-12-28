@@ -1,6 +1,8 @@
 package server
 
 import (
+	"time"
+
 	"github.com/webitel/crypto/cryptobox"
 	"github.com/webitel/crypto/cryptostore"
 	"github.com/webitel/webitel-go-kit/appconfig"
@@ -13,8 +15,10 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/service"
 )
 
-// serverConfig turns the service section into the settings of the gRPC server.
-func serverConfig(cfg config.ServiceConfig) grpcserver.Config {
+// serverConfig turns the service section into the settings of the gRPC server. A
+// stopping server takes no new calls and waits drain for the ones in progress,
+// voice sessions included.
+func serverConfig(cfg config.ServiceConfig, drain time.Duration) grpcserver.Config {
 	conn := cfg.Connection
 
 	tls := grpcserver.TLS{Enabled: conn.VerifyCerts, CA: conn.CA, Cert: conn.Cert, Key: conn.Key}
@@ -22,7 +26,7 @@ func serverConfig(cfg config.ServiceConfig) grpcserver.Config {
 		tls.ClientAuth = grpcserver.ClientCertRequire
 	}
 
-	return grpcserver.Config{Addr: cfg.Addr, TLS: tls, Reflection: true}
+	return grpcserver.Config{Addr: cfg.Addr, TLS: tls, Reflection: true, ShutdownTimeout: drain}
 }
 
 // authConfig connects to the auth service with the client part of service.conn.

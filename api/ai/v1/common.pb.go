@@ -208,7 +208,10 @@ type Tool struct {
 	// What the function does, as shown to the model.
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// JSON Schema of the function arguments.
-	Parameters    *structpb.Struct `protobuf:"bytes,3,opt,name=parameters,proto3" json:"parameters,omitempty"`
+	Parameters *structpb.Struct `protobuf:"bytes,3,opt,name=parameters,proto3" json:"parameters,omitempty"`
+	// Whether the conversation goes on while the function runs. By default the model waits for the result.
+	// Voice sessions only. A model that cannot do it refuses the session with INVALID_ARGUMENT.
+	Background    bool `protobuf:"varint,4,opt,name=background,proto3" json:"background,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -262,6 +265,13 @@ func (x *Tool) GetParameters() *structpb.Struct {
 		return x.Parameters
 	}
 	return nil
+}
+
+func (x *Tool) GetBackground() bool {
+	if x != nil {
+		return x.Background
+	}
+	return false
 }
 
 // ToolCall is a function call requested by the model.
@@ -399,13 +409,16 @@ const file_v1_common_proto_rawDesc = "" +
 	"\x0fv1/common.proto\x12\rwebitel.ai.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\x7f\n" +
 	"\fUsageContext\x12=\n" +
 	"\x06source\x18\x01 \x01(\tB%\xbaH\"r \x18@2\x1c^[a-z0-9_]+([.][a-z0-9_]+)*$R\x06source\x120\n" +
-	"\x0fconversation_id\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\x0econversationId\"\x8a\x01\n" +
+	"\x0fconversation_id\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\x0econversationId\"\xaa\x01\n" +
 	"\x04Tool\x12\x1d\n" +
 	"\x04name\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x04name\x12*\n" +
 	"\vdescription\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80 R\vdescription\x127\n" +
 	"\n" +
 	"parameters\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"parameters\"r\n" +
+	"parameters\x12\x1e\n" +
+	"\n" +
+	"background\x18\x04 \x01(\bR\n" +
+	"background\"r\n" +
 	"\bToolCall\x12\x1a\n" +
 	"\x02id\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x02id\x12\x1d\n" +

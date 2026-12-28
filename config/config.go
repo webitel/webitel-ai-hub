@@ -12,9 +12,16 @@ import (
 
 const (
 	defaultHealthStartTimeoutSec = 60
-	// defaultHealthStopTimeoutSec covers the readiness drain and the graceful
-	// stop of the gRPC server with their go-kit defaults, 15 and 10 seconds.
-	defaultHealthStopTimeoutSec = 30
+	// defaultHealthStopTimeoutSec gives the calls in progress five minutes to end
+	// by themselves; see stopReserve.
+	defaultHealthStopTimeoutSec = 330
+	// stopReserve is the part of the shutdown that is not for the calls: 15
+	// seconds of the readiness drain and the last writes of the ledger.
+	stopReserve = 30 * time.Second
+	// minCallDrain is what the calls have when the whole budget is small.
+	minCallDrain = 10 * time.Second
+
+	defaultVoiceMaxSessions = 100
 	// defaultProviderResponseTimeoutSec covers a long answer of a reasoning
 	// model: a provider sends no headers until a whole answer is ready.
 	defaultProviderResponseTimeoutSec = 300
@@ -28,6 +35,7 @@ type Config struct {
 	Consul   appconfig.Consul   `mapstructure:"consul"`
 	Health   HealthConfig       `mapstructure:"health"`
 	Provider ProviderConfig     `mapstructure:"provider"`
+	Voice    VoiceConfig        `mapstructure:"voice"`
 }
 
 // ServiceConfig holds the gRPC listen address and connection TLS settings.
@@ -50,14 +58,26 @@ func (p ProviderConfig) ResponseTimeoutDuration() time.Duration {
 	return time.Duration(p.ResponseTimeout) * time.Second
 }
 
+// VoiceConfig holds the settings of the voice sessions.
+type VoiceConfig struct {
+	// Addr is the listen address of the audio streams of FreeSWITCH. They have
+	// neither TLS nor a token, so keep it inside the internal network.
+	Addr string `mapstructure:"addr"`
+	// Advertise is the host:port FreeSWITCH nodes reach Addr at. Empty means
+	// Addr, with an unspecified host replaced by the private IPv4 of the node.
+	Advertise string `mapstructure:"advertise"`
+	// MaxSessions is how many voice sessions the instance holds at once.
+	MaxSessions int `mapstructure:"max_sessions"`
+}
+
 // HealthConfig exposes the health probes and sd_notify timings.
 type HealthConfig struct {
 	// Address is the listen address of /livez, /readyz and /healthz. Empty disables them.
 	Address string `mapstructure:"address"`
 	// StartTimeout is seconds before sd_notify reports READY=1 anyway.
 	StartTimeout int `mapstructure:"start_timeout"`
-	// StopTimeout is seconds the whole shutdown may take: the readiness drain
-	// and the graceful stop of the gRPC server.
+	// StopTimeout is seconds the whole shutdown may take: the readiness drain,
+	// the calls and conversations in progress, and the last writes.
 	StopTimeout int `mapstructure:"stop_timeout"`
 }
 
@@ -67,6 +87,12 @@ func (h HealthConfig) StartTimeoutDuration() time.Duration {
 
 func (h HealthConfig) StopTimeoutDuration() time.Duration {
 	return time.Duration(h.StopTimeout) * time.Second
+}
+
+// CallDrainDuration is how long the calls in progress may run on after the
+// server has stopped taking new ones.
+func (h HealthConfig) CallDrainDuration() time.Duration {
+	return max(h.StopTimeoutDuration()-stopReserve, minCallDrain)
 }
 
 // LoadServerConfig loads logging, Postgres, Consul, service and the health settings.
@@ -131,6 +157,10 @@ func registerServerFlags(fs *pflag.FlagSet) {
 		"seconds to wait for the response headers of an AI provider")
 	fs.String("provider.egress_allow", "",
 		"private addresses AI connections may call, separated by spaces, for example 10.0.0.5:8000")
+	fs.String("voice.addr", "localhost:8082",
+		"listen address of the audio streams of FreeSWITCH; without TLS and tokens, keep it internal")
+	fs.String("voice.advertise", "", "host:port FreeSWITCH reaches voice.addr at (default: voice.addr)")
+	fs.Int("voice.max_sessions", defaultVoiceMaxSessions, "voice sessions the instance holds at once")
 }
 
 func registerHealthFlags(fs *pflag.FlagSet) {
@@ -138,7 +168,7 @@ func registerHealthFlags(fs *pflag.FlagSet) {
 	fs.Int("health.start_timeout", defaultHealthStartTimeoutSec,
 		"seconds before sd_notify reports READY=1 anyway; must stay under TimeoutStartSec")
 	fs.Int("health.stop_timeout", defaultHealthStopTimeoutSec,
-		"seconds budget for the whole shutdown: readiness drain and graceful stop")
+		"seconds budget for the whole shutdown with the conversations in progress; must stay under TimeoutStopSec")
 }
 
 func (c *Config) validateServer() error {
@@ -160,6 +190,10 @@ func (c *Config) validateServer() error {
 
 	if c.Provider.ResponseTimeout <= 0 {
 		c.Provider.ResponseTimeout = defaultProviderResponseTimeoutSec
+	}
+
+	if c.Voice.MaxSessions <= 0 {
+		c.Voice.MaxSessions = defaultVoiceMaxSessions
 	}
 
 	return c.requireDSN()

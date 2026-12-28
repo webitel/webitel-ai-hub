@@ -30,16 +30,6 @@ type RealtimeConfig struct {
 	OutputRateHz uint32
 }
 
-// ToolScheduling is when a model reacts to a function result.
-type ToolScheduling int
-
-const (
-	ToolSchedulingUnspecified ToolScheduling = iota // the vendor default
-	ToolSchedulingInterrupt
-	ToolSchedulingWhenIdle
-	ToolSchedulingSilent
-)
-
 // EventType classifies a session event.
 // EventUnspecified is the zero value. An adapter maps a vendor frame onto one
 // of the other values.
