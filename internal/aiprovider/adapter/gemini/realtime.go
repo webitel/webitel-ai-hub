@@ -35,7 +35,9 @@ func (c *client) Open(ctx context.Context, cfg aiprovider.RealtimeConfig) (aipro
 		return nil, err
 	}
 
-	addDialog(lcfg, cfg)
+	if err := addDialog(model, lcfg, cfg); err != nil {
+		return nil, err
+	}
 
 	conn, err := c.sdk.live.Connect(ctx, model, lcfg)
 	if err != nil {
@@ -113,23 +115,36 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 }
 
 // addDialog adds what the caller of one session gives: instructions and tools.
-func addDialog(lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) {
+func addDialog(model string, lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) error {
 	if cfg.Instructions != "" {
 		lcfg.SystemInstruction = &genai.Content{Parts: []*genai.Part{{Text: cfg.Instructions}}}
 	}
 
 	if len(cfg.Tools) == 0 {
-		return
+		return nil
 	}
 
 	decls := declarations(cfg.Tools)
-	// Live defaults to non-blocking tools: microphone audio then cancels the
-	// pending call. Hub runs tools on the host and waits for them.
-	for _, d := range decls {
-		d.Behavior = genai.BehaviorBlocking
+	// The default of Live depends on the model, so every tool says it.
+	for i, tool := range cfg.Tools {
+		decls[i].Behavior = genai.BehaviorBlocking
+
+		if !tool.Background {
+			continue
+		}
+
+		if strings.HasPrefix(strings.TrimPrefix(model, "models/"), "gemini-3.1-") {
+			return aiprovider.InvalidRequest(fmt.Errorf(
+				"gemini: %s always waits for a function, so %q can't run in the background", model, tool.Name,
+			))
+		}
+
+		decls[i].Behavior = genai.BehaviorNonBlocking
 	}
 
 	lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+
+	return nil
 }
 
 // checkLiveThinking refuses the background reasoning of the models after 3.1. With
@@ -223,7 +238,7 @@ func withSpeechDetection(input *genai.RealtimeInputConfig, p aiprovider.Params) 
 }
 
 // schedulings are the names of the Live API. It applies them only to
-// non-blocking functions; see liveConfig.
+// non-blocking functions; see addDialog.
 var schedulings = map[aiprovider.ToolScheduling]genai.FunctionResponseScheduling{
 	aiprovider.ToolSchedulingInterrupt: genai.FunctionResponseSchedulingInterrupt,
 	aiprovider.ToolSchedulingWhenIdle:  genai.FunctionResponseSchedulingWhenIdle,

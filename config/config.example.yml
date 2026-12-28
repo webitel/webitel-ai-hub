@@ -24,7 +24,18 @@ consul:
 health:
   address: "127.0.0.1:8081"
   start_timeout: 60
-  # stop_timeout: 30
+  # Seconds the whole shutdown may take. Conversations in progress have what is
+  # left after 30 seconds. TimeoutStopSec of the systemd unit must be longer.
+  # stop_timeout: 330
+
+voice:
+  # Audio streams of FreeSWITCH. They have neither TLS nor a token: keep the port
+  # inside the internal network.
+  addr: "127.0.0.1:8082"
+  # Address FreeSWITCH reaches it at, when it differs.
+  # advertise: "10.0.0.7:8082"
+  # Voice sessions the instance holds at once. Further ones are refused.
+  # max_sessions: 100
 
 provider:
   # Seconds to wait for the response headers of an AI provider.

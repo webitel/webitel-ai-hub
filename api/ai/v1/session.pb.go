@@ -23,7 +23,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ToolScheduling is when the model reacts to a function result.
+// ToolScheduling is when the model reacts to the result of a background function.
 type ToolScheduling int32
 
 const (
@@ -471,7 +471,8 @@ type ToolReply struct {
 	Result *ToolResult `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
 	// Whether more results of the same call follow. Voice sessions only.
 	WillContinue bool `protobuf:"varint,2,opt,name=will_continue,json=willContinue,proto3" json:"will_continue,omitempty"`
-	// When the model reacts to the result. Voice sessions only.
+	// When the model reacts to the result. Used only for a function with background set: the model
+	// waits for any other one and reacts at once. Voice sessions only.
 	Scheduling    ToolScheduling `protobuf:"varint,3,opt,name=scheduling,proto3,enum=webitel.ai.v1.ToolScheduling" json:"scheduling,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

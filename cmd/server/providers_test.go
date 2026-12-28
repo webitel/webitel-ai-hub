@@ -37,7 +37,7 @@ func TestConnectionTLS(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := serverConfig(config.ServiceConfig{Connection: tt.conn}).TLS; got != tt.server {
+		if got := serverConfig(config.ServiceConfig{Connection: tt.conn}, 0).TLS; got != tt.server {
 			t.Errorf("%s: server TLS = %+v, want %+v", tt.name, got, tt.server)
 		}
 

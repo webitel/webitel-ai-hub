@@ -56,22 +56,35 @@ func setUsage(r *model.LedgerRecord, usage aiprovider.Usage) {
 		r.RerankSearchUnits = u.SearchUnits
 	case aiprovider.TTSUsage:
 		r.Characters, r.AudioMs = u.Characters, u.AudioOut.Milliseconds()
+	case aiprovider.RealtimeUsage:
+		setUsage(r, u.Tokens)
+		// The provider reads the results of the functions as input too.
+		r.InputTokens += u.ToolUsePromptTokens
+		r.AudioMs = (u.AudioIn + u.AudioOut).Milliseconds()
 	}
 }
 
 // content is what the data policy of a profile lets the ledger keep of a call.
 type content struct {
 	exchange *capture.Exchange
+	dialog   *string // of a realtime session, instead of the exchange
 	mode     int16
 	days     int
 }
 
 // captureContent starts to copy the bodies of a call when the profile asks for
 // it. Audio is never kept: of a speech only the text and of a recording only the
-// transcript. Embeddings and rerank keep nothing.
+// transcript, of a voice session the phrases and the function calls. Embeddings
+// and rerank keep nothing.
 func captureContent(ctx context.Context, p *model.Profile) (context.Context, *content) {
 	if p.ContentCaptureMode == nil || p.ContentCaptureTTLDays == nil {
 		return ctx, nil
+	}
+
+	c := &content{mode: *p.ContentCaptureMode, days: int(min(*p.ContentCaptureTTLDays, contentMaxDays))}
+
+	if p.Type == model.TypeRealtime {
+		return ctx, c
 	}
 
 	request := p.Type == model.TypeLLM || p.Type == model.TypeTTS
@@ -81,11 +94,7 @@ func captureContent(ctx context.Context, p *model.Profile) (context.Context, *co
 		return ctx, nil
 	}
 
-	c := &content{
-		exchange: capture.NewExchange(contentLimit, request, response),
-		mode:     *p.ContentCaptureMode,
-		days:     int(min(*p.ContentCaptureTTLDays, contentMaxDays)),
-	}
+	c.exchange = capture.NewExchange(contentLimit, request, response)
 
 	return capture.WithExchange(ctx, c.exchange), c
 }
@@ -96,7 +105,12 @@ func (c *content) store(r *model.LedgerRecord) {
 		return
 	}
 
-	r.RequestContent, r.ResponseContent = storable(c.exchange.Request()), storable(c.exchange.Response())
+	if c.exchange != nil {
+		r.RequestContent, r.ResponseContent = storable(c.exchange.Request()), storable(c.exchange.Response())
+	} else {
+		r.ResponseContent = storable(c.dialog)
+	}
+
 	if r.RequestContent != nil || r.ResponseContent != nil {
 		r.ContentExpireAt = new(time.Now().AddDate(0, 0, c.days))
 	}

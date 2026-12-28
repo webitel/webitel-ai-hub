@@ -15,16 +15,18 @@ var Module = fx.Module("handler",
 		NewProfileServer,
 		NewModelServer,
 		NewInferenceServer,
+		NewSessionServer,
 	),
 	fx.Invoke(register),
 )
 
 func register(
 	srv *grpcserver.Server, connections *ConnectionServer, profiles *ProfileServer, models *ModelServer,
-	inference *InferenceServer,
+	inference *InferenceServer, sessions *SessionServer,
 ) {
 	aiv1.RegisterConnectionServiceServer(srv, connections)
 	aiv1.RegisterProfileServiceServer(srv, profiles)
 	aiv1.RegisterModelServiceServer(srv, models)
 	aiv1.RegisterInferenceServiceServer(srv, inference)
+	aiv1.RegisterSessionServiceServer(srv, sessions)
 }

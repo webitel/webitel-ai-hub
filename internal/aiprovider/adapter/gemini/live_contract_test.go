@@ -50,10 +50,16 @@ func liveTestConfig(t *testing.T) *genai.LiveConnectConfig {
 		t.Fatal(err)
 	}
 
-	addDialog(cfg, aiprovider.RealtimeConfig{
+	err = addDialog("gemini-x", cfg, aiprovider.RealtimeConfig{
 		Instructions: "be kind",
-		Tools:        []aiprovider.Tool{{Name: "lookup", Description: "d", Parameters: []byte(`{"type":"object","properties":{"q":{"type":"string"}}}`)}},
+		Tools: []aiprovider.Tool{
+			{Name: "lookup", Description: "d", Parameters: []byte(`{"type":"object","properties":{"q":{"type":"string"}}}`)},
+			{Name: "report", Background: true},
+		},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	return cfg
 }

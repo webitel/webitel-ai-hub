@@ -12,6 +12,9 @@ managed:
     - file_option: go_package
       module: buf.build/bufbuild/protovalidate
       value: buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate
+    - file_option: go_package
+      path: converse.proto
+      value: github.com/webitel/webitel-ai-hub/api/aibots;aibots
 
 plugins:
   - remote: buf.build/protocolbuffers/go:v1.36.12
@@ -25,3 +28,9 @@ inputs:
   - git_repo: "https://github.com/webitel/protos"
     branch: "main"
     subdir: ai
+  # The audio stream mod_grpc of FreeSWITCH opens to a voice bot.
+  - git_repo: "https://github.com/webitel/freeswitch-mod-grpc"
+    branch: "main"
+    subdir: src/protos
+    paths:
+      - converse.proto

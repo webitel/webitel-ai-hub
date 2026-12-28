@@ -22,6 +22,7 @@ const instrumentation = "github.com/webitel/webitel-ai-hub/internal/service"
 
 // Values of gen_ai.operation.name. The conventions have no names for the last three.
 const (
+	opRealtime   = "realtime_inference"
 	opChat       = "chat"
 	opEmbeddings = "embeddings"
 	opRerank     = "rerank"
@@ -48,6 +49,7 @@ const (
 	attrProfile        = attribute.Key("webitel.ai_hub.profile_id")
 	attrConnection     = attribute.Key("webitel.ai_hub.connection_id")
 	attrSource         = attribute.Key("webitel.ai_hub.source")
+	attrDialog         = attribute.Key("webitel.ai_hub.dialog_id")
 	attrProviderReqID  = attribute.Key("webitel.ai_hub.provider_request_id")
 	metricTokens       = "gen_ai.client.token.usage"
 	metricDuration     = "gen_ai.client.operation.duration"
@@ -74,7 +76,8 @@ var (
 	tokenBuckets = []float64{
 		1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864,
 	}
-	durationBuckets = []float64{
+	// DurationBuckets are in seconds.
+	DurationBuckets = []float64{
 		0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92,
 	}
 )
@@ -103,10 +106,10 @@ func newTelemetry() (*telemetry, error) {
 		metric.WithExplicitBucketBoundaries(tokenBuckets...))
 	duration, durationErr := meter.Float64Histogram(metricDuration, metric.WithUnit(secondsUnit),
 		metric.WithDescription("Duration of a provider call."),
-		metric.WithExplicitBucketBoundaries(durationBuckets...))
+		metric.WithExplicitBucketBoundaries(DurationBuckets...))
 	firstChunk, firstChunkErr := meter.Float64Histogram(metricFirstChunk, metric.WithUnit(secondsUnit),
 		metric.WithDescription("Time to the first chunk of a streamed answer."),
-		metric.WithExplicitBucketBoundaries(durationBuckets...))
+		metric.WithExplicitBucketBoundaries(DurationBuckets...))
 
 	fallback, fallbackErr := meter.Int64Counter(metricFallback, metric.WithUnit("{call}"),
 		metric.WithDescription("Calls passed to the fallback profile."))
@@ -223,6 +226,9 @@ func (a *attempt) recordTokens(ctx context.Context, usage aiprovider.Usage) {
 		a.span.SetAttributes(attrCacheRead.Int64(u.CachedReadTokens), attrReasoning.Int64(u.ThinkingTokens))
 	case aiprovider.EmbedUsage:
 		input = u.Tokens
+	case aiprovider.RealtimeUsage:
+		input, output = u.Tokens.UnitsIn()+u.ToolUsePromptTokens, u.Tokens.UnitsOut()
+		a.span.SetAttributes(attrCacheRead.Int64(u.Tokens.CachedReadTokens), attrReasoning.Int64(u.Tokens.ThinkingTokens))
 	default:
 		return
 	}

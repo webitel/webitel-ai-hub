@@ -148,6 +148,44 @@ func TestOpen_ConfiguresTheLiveSession(t *testing.T) {
 	}
 }
 
+func TestOpen_BackgroundTools(t *testing.T) {
+	t.Parallel()
+
+	tools := []aiprovider.Tool{{Name: "find"}, {Name: "report", Background: true}}
+
+	for _, tt := range []struct {
+		model string
+		tools []aiprovider.Tool
+		want  error
+	}{
+		{"gemini-4-live", tools, nil},
+		{"models/gemini-3.1-flash-live-preview", tools, aiprovider.ErrInvalidRequest},
+		{"gemini-3.1-flash-live-preview", tools[:1], nil},
+	} {
+		f := newFakeLive()
+		c := rtClient(f)
+		c.ep.ModelName = tt.model
+
+		s, err := c.Open(t.Context(), aiprovider.RealtimeConfig{Tools: tt.tools})
+		if !errors.Is(err, tt.want) {
+			t.Errorf("%s: err = %v, want %v", tt.model, err, tt.want)
+		}
+
+		if err != nil {
+			continue
+		}
+
+		_ = s.Close()
+
+		want := []genai.Behavior{genai.BehaviorBlocking, genai.BehaviorNonBlocking}
+		for i, d := range f.cfg.Tools[0].FunctionDeclarations {
+			if d.Behavior != want[i] {
+				t.Errorf("%s: %s is %s", tt.model, d.Name, d.Behavior)
+			}
+		}
+	}
+}
+
 func TestOpen_ConnectErrorIsMapped(t *testing.T) {
 	t.Parallel()
 

@@ -166,7 +166,8 @@ One file per topic. Request, response, and event types sit next to the capabilit
 | --- | --- |
 | Client interfaces, streams, sessions | `client.go` |
 | Shared core | `types.go` (`Tier`, `Descriptor`, `Endpoint`, `Meta`, `MetaProvider`), `credential.go`, `models.go` (`Model`, `CapabilityType`) |
-| LLM | `llm.go` (`Message`, `Part`, `Tool`, `ToolCall`, `ToolResult`, `ProviderState`, `LLMRequest`, `LLMResponse`, `LLMEvent`, `FinishReason`) |
+| Tools | `tool.go` (`Tool`, `ToolCall`, `ToolResult`, `ToolScheduling`) |
+| LLM | `llm.go` (`Message`, `Part`, `ProviderState`, `LLMRequest`, `LLMResponse`, `LLMEvent`, `FinishReason`) |
 | Embeddings | `embed.go`, `batch.go` (`Batched`, `BatchLimits`) |
 | Rerank | `rerank.go` |
 | Speech and live | `transcribe.go`, `realtime.go` (`TTSRequest`, `STTConfig`, `RealtimeConfig`, `Event`, `EventType`), `media_meter.go` |

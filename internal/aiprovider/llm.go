@@ -61,42 +61,6 @@ func (m Message) Text() string {
 	return b.String()
 }
 
-// Tool is a function schema the model may call.
-type Tool struct {
-	Name        string
-	Description string
-	Parameters  json.RawMessage // JSON Schema
-}
-
-// ToolCall is a normalized model function call.
-type ToolCall struct {
-	ID   string
-	Name string
-	Args json.RawMessage
-}
-
-// ToolResult is the host answer to a ToolCall.
-type ToolResult struct {
-	ID     string
-	Name   string
-	Output json.RawMessage
-	// Scheduling is when the model of a realtime session reacts to the result.
-	Scheduling ToolScheduling
-}
-
-// ToolResultText is a result for a model that can't get it as an answer to its call.
-// It is only data: what to do with it is up to the instructions and the description
-// of the tool, which belong to the caller.
-func ToolResultText(name string, args, output json.RawMessage) (string, error) {
-	text, err := json.Marshal(struct {
-		Function  string          `json:"function"`
-		Arguments json.RawMessage `json:"arguments,omitempty"`
-		Result    json.RawMessage `json:"result,omitempty"`
-	}{name, args, output})
-
-	return string(text), err
-}
-
 // FinishReason is why the model stopped.
 type FinishReason int
 

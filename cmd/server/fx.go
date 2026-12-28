@@ -45,6 +45,7 @@ func NewApp(cfg *config.Config) *fx.App {
 			RegisterHealth:  true,
 		}),
 		ledgerModule,
+		voiceModule,
 		discoveryfx.Module(discoveryfx.Config{
 			Addr:    cfg.Consul.Addr,
 			Name:    model.ServiceName,
@@ -57,7 +58,7 @@ func NewApp(cfg *config.Config) *fx.App {
 			},
 		}),
 		authfx.Module(authConfig(cfg.Service.Connection), nil),
-		transportfx.Server(serverConfig(cfg.Service)),
+		transportfx.Server(serverConfig(cfg.Service, cfg.Health.CallDrainDuration())),
 		postgres.Module,
 		service.Module,
 		handler.Module,
