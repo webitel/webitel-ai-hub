@@ -30,6 +30,16 @@ type RealtimeConfig struct {
 	OutputRateHz uint32
 }
 
+// ToolScheduling is when a model reacts to a function result.
+type ToolScheduling int
+
+const (
+	ToolSchedulingUnspecified ToolScheduling = iota // the vendor default
+	ToolSchedulingInterrupt
+	ToolSchedulingWhenIdle
+	ToolSchedulingSilent
+)
+
 // EventType classifies a session event.
 // EventUnspecified is the zero value. An adapter maps a vendor frame onto one
 // of the other values.
@@ -57,7 +67,9 @@ const (
 type Event struct {
 	Type  EventType
 	Audio []byte
-	Text  string
+	// Text of a transcript event is what was added since the previous one of the
+	// same speaker. EventTranscriptFinal ends a phrase; a vendor may send none.
+	Text string
 	// Role is who spoke a transcript event: RoleUser for the caller,
 	// RoleAssistant for the model. Empty for every other event type.
 	Role     Role

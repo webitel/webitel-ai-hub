@@ -89,6 +89,35 @@ func TestLiveConfig_ParamsWinOverOptions(t *testing.T) {
 	}
 }
 
+func TestLiveConfig_SpeechDetection(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct{ params, options, want string }{
+		"nothing set": {`{}`, `{}`, `null`},
+		"params win and keep the other options": {
+			`{"silence_duration_ms":700,"allow_interruption":false}`,
+			`{"gemini":{"realtimeInputConfig":{"automaticActivityDetection":{"prefixPaddingMs":20,"silenceDurationMs":100}}}}`,
+			`{"automaticActivityDetection":{"prefixPaddingMs":20,"silenceDurationMs":700},"activityHandling":"NO_INTERRUPTION"}`,
+		},
+		"interruption allowed": {
+			`{"prefix_padding_ms":0,"allow_interruption":true}`, `{}`,
+			`{"automaticActivityDetection":{"prefixPaddingMs":0},"activityHandling":"START_OF_ACTIVITY_INTERRUPTS"}`,
+		},
+	}
+	for name, tt := range tests {
+		lcfg, err := (&client{ep: aiprovider.Endpoint{
+			Params: json.RawMessage(tt.params), ProviderOptions: json.RawMessage(tt.options),
+		}}).liveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got, err := json.Marshal(lcfg.RealtimeInputConfig); err != nil || string(got) != tt.want {
+			t.Errorf("%s: input config = %s (%v), want %s", name, got, err, tt.want)
+		}
+	}
+}
+
 func TestBearerTransportKeepsTheTokenOnItsHost(t *testing.T) {
 	t.Parallel()
 
@@ -114,6 +143,35 @@ func TestBearerTransportKeepsTheTokenOnItsHost(t *testing.T) {
 
 	if sent != 0 {
 		t.Errorf("sent = %d, want 0", sent)
+	}
+}
+
+func TestRealtime_BackgroundReasoningIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		model, thinking string
+		ok              bool
+	}{
+		{"gemini-live-1", ``, true},
+		{"gemini-live-1", `{"includeThoughts":true}`, true},
+		{"gemini-4-live", `{"thinkingLevel":"MINIMAL"}`, true},
+		{"gemini-4-live", `{"thinkingLevel":"LOW"}`, false},
+		{"models/gemini-live-1", `{"thinkingLevel":"HIGH"}`, false},
+		{"gemini-4-live", `{"thinkingLevel":"minimal"}`, false}, // Gemini closes the session with 1007
+		{"gemini-3.8-live-extended-thinking", ``, false},
+		{"gemini-3.1-flash-live-preview", `{"thinkingLevel":"HIGH"}`, true},
+		{"gemini-2.5-flash-native-audio-preview-12-2025", `{"thinkingBudget":100}`, true},
+	} {
+		ep := aiprovider.Endpoint{ModelName: tt.model, ProviderOptions: []byte("null")}
+		if tt.thinking != "" {
+			ep.ProviderOptions = []byte(`{"gemini":{"thinkingConfig":` + tt.thinking + `}}`)
+		}
+
+		_, err := Consumer(&http.Client{}).Realtime(ep, aiprovider.NewCredential(aiprovider.CredentialAPIKey, "k"))
+		if tt.ok != (err == nil) || !tt.ok && !errors.Is(err, aiprovider.ErrInvalidRequest) {
+			t.Errorf("%s with thinking %s: %v", tt.model, tt.thinking, err)
+		}
 	}
 }
 
