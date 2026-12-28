@@ -37,6 +37,10 @@ func newVendor(db *sql.DB) (*registry.Registry, error) {
 			return vendor{db: db, key: cred.Secret()}, nil
 		},
 		Realtime: adapter.Realtime,
+	}, registry.Adapter{
+		Descriptor: aiprovider.Descriptor{Provider: "cohere", Tier: aiprovider.TierConsumer},
+		LLM:        bindVendor[aiprovider.LLMClient],
+		TTS:        bindVendor[aiprovider.TTSClient],
 	})
 }
 

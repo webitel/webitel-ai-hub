@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"bytes"
 	"context"
 	stderrors "errors"
 	"io"
@@ -189,9 +188,7 @@ func (s *InferenceServer) TranscribeAudio(
 		return nil, err
 	}
 
-	text, err := s.service.TranscribeAudio(ctx, call, aiprovider.TranscribeRequest{
-		Audio: bytes.NewReader(req.GetAudio()), MIME: req.GetMimeType(), Language: req.GetLanguageCode(),
-	})
+	text, err := s.service.TranscribeAudio(ctx, call, req.GetAudio(), req.GetMimeType(), req.GetLanguageCode())
 	if err != nil {
 		return nil, err
 	}

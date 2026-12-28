@@ -352,10 +352,8 @@ func TestSynthesizeSpeechFailures(t *testing.T) {
 	}
 }
 
-// spanOf returns the only provider span of a profile.
-func spanOf(t *testing.T, profileID string) sdktrace.ReadOnlySpan {
-	t.Helper()
-
+// spansOf returns the spans of the provider calls of a profile.
+func spansOf(profileID string) []sdktrace.ReadOnlySpan {
 	var found []sdktrace.ReadOnlySpan
 
 	for _, span := range api.spans.Ended() {
@@ -364,6 +362,14 @@ func spanOf(t *testing.T, profileID string) sdktrace.ReadOnlySpan {
 		}
 	}
 
+	return found
+}
+
+// spanOf returns the only provider span of a profile.
+func spanOf(t *testing.T, profileID string) sdktrace.ReadOnlySpan {
+	t.Helper()
+
+	found := spansOf(profileID)
 	if len(found) != 1 {
 		t.Fatalf("got %d spans, want 1", len(found))
 	}

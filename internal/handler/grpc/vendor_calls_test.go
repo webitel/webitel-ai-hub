@@ -11,9 +11,11 @@ import (
 )
 
 const (
-	keyTool    = "tool"    // the model asks for a function call
-	keyCutOff  = "cut-off" // a speech breaks after its first part
-	vendorRate = 24000
+	keyDenied   = "denied"   // the key is rejected
+	keyFiltered = "filtered" // the content is refused
+	keyTool     = "tool"     // the model asks for a function call
+	keyCutOff   = "cut-off"  // a speech breaks after its first part
+	vendorRate  = 24000
 )
 
 // vendorCall is one bound call to the test provider. It answers with what it received.
@@ -27,11 +29,16 @@ func bindVendor[C any](ep aiprovider.Endpoint, cred aiprovider.Credential) (C, e
 }
 
 func (v vendorCall) fail() error {
-	if v.key == keyDown {
+	switch v.key {
+	case keyDown:
 		return aiprovider.Failed(errors.New("vendor is down at https://secret-host"))
+	case keyDenied:
+		return aiprovider.AuthFailed(nil)
+	case keyFiltered:
+		return aiprovider.ContentFiltered(nil)
+	default:
+		return nil
 	}
-
-	return nil
 }
 
 // received is the answer text of the test model.

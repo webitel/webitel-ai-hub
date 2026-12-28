@@ -1,9 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 
 	"github.com/google/uuid"
 
@@ -42,11 +45,12 @@ type InferenceService struct {
 	connector   *Connector
 	adapters    *registry.Registry
 	telemetry   *telemetry
+	log         *slog.Logger
 }
 
 func NewInferenceService(
 	profiles store.ProfileStore, connections store.ConnectionStore, models store.ModelStore,
-	connector *Connector, adapters *registry.Registry,
+	connector *Connector, adapters *registry.Registry, log *slog.Logger,
 ) (*InferenceService, error) {
 	t, err := newTelemetry()
 	if err != nil {
@@ -55,7 +59,7 @@ func NewInferenceService(
 
 	return &InferenceService{
 		profiles: profiles, connections: connections, models: models,
-		connector: connector, adapters: adapters, telemetry: t,
+		connector: connector, adapters: adapters, telemetry: t, log: log,
 	}, nil
 }
 
@@ -122,12 +126,14 @@ func (s *InferenceService) RerankDocuments(
 
 // TranscribeAudio returns the transcript of a finished recording.
 func (s *InferenceService) TranscribeAudio(
-	ctx context.Context, call Call, req aiprovider.TranscribeRequest,
+	ctx context.Context, call Call, audio []byte, mimeType, language string,
 ) (string, error) {
 	return callProvider(ctx, s, call,
 		capability[aiprovider.TranscribeClient]{model.TypeSTT, opSTT, (*registry.Registry).Transcribe},
 		func(ctx context.Context, _ *model.Profile, client aiprovider.TranscribeClient, a *attempt) (string, error) {
-			resp, usage, err := client.Transcribe(ctx, req)
+			resp, usage, err := client.Transcribe(ctx, aiprovider.TranscribeRequest{
+				Audio: bytes.NewReader(audio), MIME: mimeType, Language: language,
+			})
 			a.finish(ctx, resp.Meta, usage, err)
 
 			return resp.Text, err
@@ -168,8 +174,9 @@ type capability[C any] struct {
 	bind        func(*registry.Registry, aiprovider.Descriptor, aiprovider.Endpoint, aiprovider.Credential) (C, error)
 }
 
-// callProvider loads the profile of a call and runs do with a client bound to it.
-// do finishes the attempt.
+// callProvider runs do on the profile of a call. When the provider fails in a way
+// another one may avoid, do runs once more on the fallback profile. do finishes
+// its attempt.
 func callProvider[C, R any](
 	ctx context.Context, s *InferenceService, call Call, need capability[C],
 	do func(ctx context.Context, p *model.Profile, client C, a *attempt) (R, error),
@@ -181,14 +188,74 @@ func callProvider[C, R any](
 		return none, err
 	}
 
+	result, err := try(ctx, s, call, need, p, target, do)
+	if err == nil || p.FallbackProfileID == nil || ctx.Err() != nil || !aiprovider.Fallbackable(err) {
+		return result, err
+	}
+
+	fallback, fallbackTarget, skip := s.loadFallback(ctx, call, p, target)
+	if skip == nil {
+		s.telemetry.countFallback(ctx, target, fallbackTarget, err)
+
+		result, skip = try(ctx, s, call, need, fallback, fallbackTarget, do)
+	}
+
+	if skip == nil {
+		return result, nil
+	}
+
+	// The caller asked for the main profile, so it gets the error of that one.
+	s.log.ErrorContext(ctx, "the fallback profile did not serve the call",
+		"profile_id", p.ID, "fallback_profile_id", *p.FallbackProfileID, "error", skip)
+
+	return none, err
+}
+
+// try runs do with a client bound to the target.
+func try[C, R any](
+	ctx context.Context, s *InferenceService, call Call, need capability[C], p *model.Profile, target Target,
+	do func(ctx context.Context, p *model.Profile, client C, a *attempt) (R, error),
+) (R, error) {
 	client, err := need.bind(s.adapters, target.Descriptor, target.Endpoint, target.Credential)
 	if err != nil {
+		var none R
+
 		return none, unsupportedCall(err)
 	}
 
 	ctx, a := s.telemetry.start(ctx, need.operation, call, p, target)
 
 	return do(ctx, p, client, a)
+}
+
+// loadFallback loads the fallback of p for the same call. The rules were
+// checked when the profiles were saved, so an error is a broken configuration.
+func (s *InferenceService) loadFallback(
+	ctx context.Context, call Call, p *model.Profile, target Target,
+) (*model.Profile, Target, error) {
+	call.ProfileID = *p.FallbackProfileID
+
+	fallback, fallbackTarget, err := s.loadTarget(ctx, call, p.Type)
+	if err != nil {
+		return nil, Target{}, err
+	}
+
+	// Vectors of different models cannot be compared, so the caller would
+	// search an index with vectors that do not belong to it.
+	if p.Type == model.TypeEmbedding && fallback.ModelName != p.ModelName {
+		return nil, Target{}, errors.FailedPrecondition("an embedding fallback needs the same model",
+			errors.WithID("ai_hub.inference.fallback_model_mismatch"))
+	}
+
+	// Voices are named by the provider, so another one gets the voice of its profile.
+	if _, ok := call.Params["voice"]; ok && fallbackTarget.Descriptor.Provider != target.Descriptor.Provider {
+		call.Params = maps.Clone(call.Params)
+		delete(call.Params, "voice")
+
+		return s.loadTarget(ctx, call, p.Type)
+	}
+
+	return fallback, fallbackTarget, nil
 }
 
 // loadTarget finds the profile and builds the provider target of a call.

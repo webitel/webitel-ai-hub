@@ -52,6 +52,10 @@ const (
 	metricTokens       = "gen_ai.client.token.usage"
 	metricDuration     = "gen_ai.client.operation.duration"
 	metricFirstChunk   = "gen_ai.client.operation.time_to_first_chunk"
+	metricFallback     = "webitel.ai_hub.fallback"
+	attrFromProvider   = attribute.Key("from_provider")
+	attrToProvider     = attribute.Key("to_provider")
+	attrReason         = attribute.Key("reason")
 	providerErrorIDs   = "ai_hub.provider."
 	classCanceled      = "canceled"
 	classOther         = "other"
@@ -86,6 +90,7 @@ type telemetry struct {
 	tokens     metric.Int64Histogram
 	duration   metric.Float64Histogram
 	firstChunk metric.Float64Histogram
+	fallback   metric.Int64Counter
 }
 
 func newTelemetry() (*telemetry, error) {
@@ -101,9 +106,22 @@ func newTelemetry() (*telemetry, error) {
 		metric.WithDescription("Time to the first chunk of a streamed answer."),
 		metric.WithExplicitBucketBoundaries(durationBuckets...))
 
+	fallback, fallbackErr := meter.Int64Counter(metricFallback, metric.WithUnit("{call}"),
+		metric.WithDescription("Calls passed to the fallback profile."))
+
 	return &telemetry{
 		tracer: otel.Tracer(instrumentation), tokens: tokens, duration: duration, firstChunk: firstChunk,
-	}, stderrors.Join(tokensErr, durationErr, firstChunkErr)
+		fallback: fallback,
+	}, stderrors.Join(tokensErr, durationErr, firstChunkErr, fallbackErr)
+}
+
+// countFallback records that a call passed from one provider to another.
+func (t *telemetry) countFallback(ctx context.Context, from, to Target, reason error) {
+	t.fallback.Add(ctx, 1, metric.WithAttributes(
+		attrFromProvider.String(providerName(from.Descriptor)),
+		attrToProvider.String(providerName(to.Descriptor)),
+		attrReason.String(errorClass(reason)),
+	))
 }
 
 // attempt is one provider call. finish is called exactly once.
