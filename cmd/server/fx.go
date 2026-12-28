@@ -11,7 +11,10 @@ import (
 
 	"github.com/webitel/webitel-ai-hub/config"
 	grpcsrv "github.com/webitel/webitel-ai-hub/infra/server/grpc"
+	handler "github.com/webitel/webitel-ai-hub/internal/handler/grpc"
 	"github.com/webitel/webitel-ai-hub/internal/model"
+	"github.com/webitel/webitel-ai-hub/internal/service"
+	"github.com/webitel/webitel-ai-hub/internal/store/postgres"
 )
 
 // NewApp builds the server graph. Migrations are not part of it.
@@ -21,6 +24,7 @@ func NewApp(cfg *config.Config) *fx.App {
 		fx.Provide(
 			func() *config.Config { return cfg },
 			ProvideLogger,
+			ProvideEncrypter,
 		),
 		healthfx.Module(healthfx.Config{
 			HTTPAddr:     cfg.Health.Address,
@@ -47,6 +51,9 @@ func NewApp(cfg *config.Config) *fx.App {
 			},
 		}),
 		grpcsrv.Module,
+		postgres.Module,
+		service.Module,
+		handler.Module,
 		healthfx.Shutdown(),
 	)
 }

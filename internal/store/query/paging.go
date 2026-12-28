@@ -1,4 +1,4 @@
-// Package query holds pure helpers for paging, sorting and field selection.
+// Package query holds pure helpers for paging and field selection.
 //
 // Allowlist keys are lowercase API names. A returned name is one of those keys,
 // never the raw caller text, so it can be placed in SQL only after the caller
