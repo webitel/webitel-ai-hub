@@ -15,6 +15,9 @@ const (
 	// defaultHealthStopTimeoutSec covers the readiness drain and the graceful
 	// stop of the gRPC server with their go-kit defaults, 15 and 10 seconds.
 	defaultHealthStopTimeoutSec = 30
+	// defaultProviderResponseTimeoutSec covers a long answer of a reasoning
+	// model: a provider sends no headers until a whole answer is ready.
+	defaultProviderResponseTimeoutSec = 300
 )
 
 // Config is the subset of process settings this binary reads.
@@ -24,12 +27,27 @@ type Config struct {
 	Postgres appconfig.Postgres `mapstructure:"postgres"`
 	Consul   appconfig.Consul   `mapstructure:"consul"`
 	Health   HealthConfig       `mapstructure:"health"`
+	Provider ProviderConfig     `mapstructure:"provider"`
 }
 
 // ServiceConfig holds the gRPC listen address and connection TLS settings.
 type ServiceConfig struct {
 	Addr       string             `mapstructure:"addr"`
 	Connection appconfig.GRPCConn `mapstructure:"conn"`
+}
+
+// ProviderConfig holds the settings of the calls to AI providers.
+type ProviderConfig struct {
+	// ResponseTimeout is seconds to wait for the response headers of a provider.
+	ResponseTimeout int `mapstructure:"response_timeout"`
+	// EgressAllow lists the private addresses a connection may call, separated
+	// by whitespace, in the format of egress.Policy.Allow. Empty allows only
+	// public addresses.
+	EgressAllow string `mapstructure:"egress_allow"`
+}
+
+func (p ProviderConfig) ResponseTimeoutDuration() time.Duration {
+	return time.Duration(p.ResponseTimeout) * time.Second
 }
 
 // HealthConfig exposes the health probes and sd_notify timings.
@@ -109,6 +127,10 @@ func registerServerFlags(fs *pflag.FlagSet) {
 	fs.String("service.addr", "localhost:8080", "gRPC listen address")
 	appconfig.RegisterGRPCConnFlags(fs, "service.conn", false)
 	registerHealthFlags(fs)
+	fs.Int("provider.response_timeout", defaultProviderResponseTimeoutSec,
+		"seconds to wait for the response headers of an AI provider")
+	fs.String("provider.egress_allow", "",
+		"private addresses AI connections may call, separated by spaces, for example 10.0.0.5:8000")
 }
 
 func registerHealthFlags(fs *pflag.FlagSet) {
@@ -134,6 +156,10 @@ func (c *Config) validateServer() error {
 
 	if c.Health.StopTimeout <= 0 {
 		c.Health.StopTimeout = defaultHealthStopTimeoutSec
+	}
+
+	if c.Provider.ResponseTimeout <= 0 {
+		c.Provider.ResponseTimeout = defaultProviderResponseTimeoutSec
 	}
 
 	return c.requireDSN()
