@@ -1,9 +1,10 @@
-// Package auth carries the identity of the caller through the request context.
+// Package auth tells the service who sent a request.
 package auth
 
 import (
 	"context"
 
+	kitauth "github.com/webitel/webitel-go-kit/infra/webitel/auth"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 )
 
@@ -28,20 +29,13 @@ func (c Caller) Author() *int64 {
 	return &c.UserID
 }
 
-type callerKey struct{}
-
-// NewContext returns ctx carrying the caller.
-func NewContext(ctx context.Context, caller Caller) context.Context {
-	return context.WithValue(ctx, callerKey{}, caller)
-}
-
-// FromContext returns the caller of the request, or an UNAUTHENTICATED error
-// when the context carries none or one without a domain.
+// FromContext returns the caller of the session the gRPC server put into ctx.
+// Without a session or its domain the error is UNAUTHENTICATED.
 func FromContext(ctx context.Context) (Caller, error) {
-	caller, ok := ctx.Value(callerKey{}).(Caller)
-	if !ok || caller.DomainID <= 0 {
+	session, ok := kitauth.SessionFromContext(ctx)
+	if !ok || session.DomainID <= 0 {
 		return Caller{}, errUnauthenticated
 	}
 
-	return caller, nil
+	return Caller{DomainID: session.DomainID, UserID: session.UserID}, nil
 }

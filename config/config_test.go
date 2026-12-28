@@ -72,8 +72,8 @@ func TestValidateServerDefaultsHealthTimeouts(t *testing.T) {
 		t.Fatalf("StartTimeout = %d, want %d", cfg.Health.StartTimeout, defaultHealthStartTimeoutSec)
 	}
 
-	if cfg.Health.StopTimeout != 0 {
-		t.Fatalf("StopTimeout = %d, want 0", cfg.Health.StopTimeout)
+	if cfg.Health.StopTimeout != defaultHealthStopTimeoutSec {
+		t.Fatalf("StopTimeout = %d, want %d", cfg.Health.StopTimeout, defaultHealthStopTimeoutSec)
 	}
 }
 

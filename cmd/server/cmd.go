@@ -3,9 +3,6 @@ package server
 import (
 	"context"
 	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/urfave/cli/v2"
 
@@ -39,11 +36,21 @@ func run(c *cli.Context) error {
 		return err
 	}
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	<-stop
+	// Besides a signal, the gRPC server ends the wait when it stops serving.
+	reason := <-app.Wait()
 
-	slog.Info("shutting down")
+	slog.Info("shutting down", "reason", reason.String())
 
-	return app.Stop(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), app.StopTimeout())
+	defer cancel()
+
+	if err := app.Stop(ctx); err != nil {
+		return err
+	}
+
+	if reason.ExitCode != 0 {
+		return cli.Exit("the gRPC server stopped serving", reason.ExitCode)
+	}
+
+	return nil
 }

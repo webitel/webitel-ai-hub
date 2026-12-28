@@ -3,8 +3,9 @@ package grpc
 import (
 	"go.uber.org/fx"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/grpcserver"
+
 	aiv1 "github.com/webitel/webitel-ai-hub/api/ai/v1"
-	grpcsrv "github.com/webitel/webitel-ai-hub/infra/server/grpc"
 )
 
 // Module registers the ai/v1 services on the gRPC server.
@@ -18,7 +19,7 @@ var Module = fx.Module("handler",
 )
 
 func register(
-	srv *grpcsrv.Server, connections *ConnectionServer, profiles *ProfileServer, models *ModelServer,
+	srv *grpcserver.Server, connections *ConnectionServer, profiles *ProfileServer, models *ModelServer,
 ) {
 	aiv1.RegisterConnectionServiceServer(srv, connections)
 	aiv1.RegisterProfileServiceServer(srv, profiles)

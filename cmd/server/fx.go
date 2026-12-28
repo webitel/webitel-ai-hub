@@ -8,9 +8,10 @@ import (
 	healthfx "github.com/webitel/webitel-go-kit/infra/health/fx"
 	otelhealth "github.com/webitel/webitel-go-kit/infra/otel/instrumentation/health"
 	pgwfx "github.com/webitel/webitel-go-kit/infra/pgw/fx"
+	transportfx "github.com/webitel/webitel-go-kit/infra/transport/fx"
+	authfx "github.com/webitel/webitel-go-kit/infra/webitel/auth/fx"
 
 	"github.com/webitel/webitel-ai-hub/config"
-	grpcsrv "github.com/webitel/webitel-ai-hub/infra/server/grpc"
 	handler "github.com/webitel/webitel-ai-hub/internal/handler/grpc"
 	"github.com/webitel/webitel-ai-hub/internal/model"
 	"github.com/webitel/webitel-ai-hub/internal/service"
@@ -21,15 +22,17 @@ import (
 func NewApp(cfg *config.Config) *fx.App {
 	return fx.New(
 		fx.StartTimeout(cfg.Health.StartTimeoutDuration()),
+		fx.StopTimeout(cfg.Health.StopTimeoutDuration()),
 		fx.Provide(
 			func() *config.Config { return cfg },
 			ProvideLogger,
+			ProvideKitLogger,
+			ProvideAuth,
 			ProvideEncrypter,
 		),
 		healthfx.Module(healthfx.Config{
 			HTTPAddr:     cfg.Health.Address,
 			StartTimeout: cfg.Health.StartTimeoutDuration(),
-			StopTimeout:  cfg.Health.StopTimeoutDuration(),
 		}, health.WithTransport(otelhealth.NewTransport())),
 		pgwfx.Module(pgwfx.Config{
 			ApplicationName: model.ServiceName,
@@ -39,10 +42,9 @@ func NewApp(cfg *config.Config) *fx.App {
 			RegisterHealth:  true,
 		}),
 		discoveryfx.Module(discoveryfx.Config{
-			Addr:      cfg.Consul.Addr,
-			Name:      model.ServiceName,
-			Version:   model.Version,
-			Endpoints: []string{"grpc://" + cfg.Service.Addr},
+			Addr:    cfg.Consul.Addr,
+			Name:    model.ServiceName,
+			Version: model.Version,
 			Metadata: map[string]string{
 				"commit":         model.Commit,
 				"commitDate":     model.CommitDate,
@@ -50,10 +52,10 @@ func NewApp(cfg *config.Config) *fx.App {
 				"buildTimestamp": model.BuildTimestamp,
 			},
 		}),
-		grpcsrv.Module,
+		authfx.Module(authConfig(cfg.Service.Connection), nil),
+		transportfx.Server(serverConfig(cfg.Service)),
 		postgres.Module,
 		service.Module,
 		handler.Module,
-		healthfx.Shutdown(),
 	)
 }

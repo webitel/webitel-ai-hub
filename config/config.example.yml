@@ -24,4 +24,4 @@ consul:
 health:
   address: "127.0.0.1:8081"
   start_timeout: 60
-  # stop_timeout: 20
+  # stop_timeout: 30
