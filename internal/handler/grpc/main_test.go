@@ -41,6 +41,7 @@ var api *testAPI
 type testAPI struct {
 	db          *sql.DB
 	connections *handler.ConnectionServer
+	profiles    *handler.ProfileServer
 	models      *handler.ModelServer
 }
 
@@ -112,6 +113,11 @@ func startAPI(dsn string) (func(), error) {
 		return nil, err
 	}
 
+	profiles, err := postgres.NewProfileStore(pool)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := pool.Start(ctx); err != nil {
 		return nil, err
 	}
@@ -119,6 +125,7 @@ func startAPI(dsn string) (func(), error) {
 	api = &testAPI{
 		db:          db,
 		connections: handler.NewConnectionServer(service.NewConnectionService(connections, prefixCipher{})),
+		profiles:    handler.NewProfileServer(service.NewProfileService(profiles)),
 		models:      handler.NewModelServer(service.NewModelService(postgres.NewModelStore(pool))),
 	}
 

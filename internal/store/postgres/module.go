@@ -10,6 +10,7 @@ import (
 var Module = fx.Module("store",
 	fx.Provide(
 		fx.Annotate(NewConnectionStore, fx.As(new(store.ConnectionStore))),
+		fx.Annotate(NewProfileStore, fx.As(new(store.ProfileStore))),
 		fx.Annotate(NewModelStore, fx.As(new(store.ModelStore))),
 	),
 )

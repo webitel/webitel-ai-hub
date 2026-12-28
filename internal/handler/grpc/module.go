@@ -11,14 +11,16 @@ import (
 var Module = fx.Module("handler",
 	fx.Provide(
 		NewConnectionServer,
+		NewProfileServer,
 		NewModelServer,
 	),
 	fx.Invoke(register),
 )
 
 func register(
-	srv *grpcsrv.Server, connections *ConnectionServer, models *ModelServer,
+	srv *grpcsrv.Server, connections *ConnectionServer, profiles *ProfileServer, models *ModelServer,
 ) {
 	aiv1.RegisterConnectionServiceServer(srv, connections)
+	aiv1.RegisterProfileServiceServer(srv, profiles)
 	aiv1.RegisterModelServiceServer(srv, models)
 }

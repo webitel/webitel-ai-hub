@@ -1,41 +1,81 @@
 package model
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// DefaultProfileConfig is the config of a profile created without one. The column
-// is NULL in that case, so the code applies this value where the config is read
-// and the create response shows what the client sent.
-var DefaultProfileConfig = json.RawMessage(`{"schema_version":1,"params":{},"limits":{}}`)
+// CapabilityType values of ai/v1 that the service rules refer to.
+const (
+	TypeLLM       int16 = 1
+	TypeTTS       int16 = 2
+	TypeEmbedding int16 = 4
+	TypeRealtime  int16 = 5
+)
+
+// ProfileState values of ai/v1.
+const (
+	StateActive   int16 = 1
+	StateDisabled int16 = 2
+	StateArchived int16 = 3
+)
+
+// ContentCaptureMode values of ai/v1.
+const (
+	CaptureAll    int16 = 1
+	CaptureErrors int16 = 2
+)
+
+// ProfileConfigVersion is the schema_version written to the config column.
+const ProfileConfigVersion = 1
+
+// ProfileConfig is the config column of a profile.
+type ProfileConfig struct {
+	SchemaVersion int            `json:"schema_version"`
+	Params        map[string]any `json:"params"`
+	Limits        ProfileLimits  `json:"limits"`
+}
+
+// ProfileLimits are the runtime caps of a profile; zero means no cap.
+type ProfileLimits struct {
+	MaxSessionMin int32 `json:"max_session_min,omitempty"`
+}
+
+// DataPolicy is how the data of a profile's calls is handled.
+// ContentCaptureMode and ContentCaptureTTLDays are both nil or both set; nil
+// means Hub does not store content.
+type DataPolicy struct {
+	ProviderStorageDisabled bool   `db:"provider_storage_disabled"`
+	ContentCaptureMode      *int16 `db:"content_capture_mode"`
+	ContentCaptureTTLDays   *int32 `db:"content_capture_ttl_days"`
+}
 
 // Profile binds a catalog model to a connection for one tenant (table ai.profile).
 //
-// Type, State and ContentCaptureMode hold the numbers of the ai/v1 enums
-// CapabilityType, ProfileState and ContentCaptureMode. Config and ProviderOptions
-// are nil when the client sent none. ContentCaptureMode and ContentCaptureTTLDays
-// are both nil or both set; nil means Hub does not store content.
+// Type and State hold the numbers of the ai/v1 enums CapabilityType and
+// ProfileState. Config and ProviderOptions are nil when the client sent none.
+// The *Name fields come from the referenced rows and are only read.
 type Profile struct {
-	ID                      uuid.UUID       `json:"id" db:"id"`
-	DomainID                int64           `json:"domain_id" db:"domain_id"`
-	ConnectionID            uuid.UUID       `json:"connection_id" db:"connection_id"`
-	Name                    string          `json:"name" db:"name"`
-	Type                    int16           `json:"type" db:"type"`
-	ModelID                 uuid.UUID       `json:"model_id" db:"model_id"`
-	State                   int16           `json:"state" db:"state"`
-	IsDefault               bool            `json:"is_default" db:"is_default"`
-	FallbackProfileID       *uuid.UUID      `json:"fallback_profile_id,omitempty" db:"fallback_profile_id"`
-	Config                  json.RawMessage `json:"config,omitempty" db:"config"`
-	ProviderOptions         json.RawMessage `json:"provider_options,omitempty" db:"provider_options"`
-	EmbeddingDimensions     *int            `json:"embedding_dimensions,omitempty" db:"embedding_dimensions"`
-	ProviderStorageDisabled bool            `json:"provider_storage_disabled" db:"provider_storage_disabled"`
-	ContentCaptureMode      *int16          `json:"content_capture_mode,omitempty" db:"content_capture_mode"`
-	ContentCaptureTTLDays   *int            `json:"content_capture_ttl_days,omitempty" db:"content_capture_ttl_days"`
-	CreatedAt               time.Time       `json:"created_at" db:"created_at"`
-	UpdatedAt               time.Time       `json:"updated_at" db:"updated_at"`
-	CreatedBy               *int64          `json:"created_by,omitempty" db:"created_by"`
-	UpdatedBy               *int64          `json:"updated_by,omitempty" db:"updated_by"`
+	DataPolicy
+
+	ID                  uuid.UUID      `db:"id"`
+	DomainID            int64          `db:"domain_id"`
+	ConnectionID        uuid.UUID      `db:"connection_id"`
+	ConnectionName      string         `db:"connection_name"`
+	Name                string         `db:"name"`
+	Type                int16          `db:"type"`
+	ModelID             uuid.UUID      `db:"model_id"`
+	ModelName           string         `db:"model_name"`
+	State               int16          `db:"state"`
+	IsDefault           bool           `db:"is_default"`
+	FallbackProfileID   *uuid.UUID     `db:"fallback_profile_id"`
+	FallbackProfileName *string        `db:"fallback_profile_name"`
+	Config              *ProfileConfig `db:"config"`
+	ProviderOptions     map[string]any `db:"provider_options"`
+	EmbeddingDimensions *int32         `db:"embedding_dimensions"`
+	CreatedAt           time.Time      `db:"created_at"`
+	UpdatedAt           time.Time      `db:"updated_at"`
+	CreatedBy           *int64         `db:"created_by"`
+	UpdatedBy           *int64         `db:"updated_by"`
 }

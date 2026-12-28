@@ -1,5 +1,5 @@
-// Package service holds the business rules of connections and the model
-// catalog.
+// Package service holds the business rules of connections, profiles and the
+// model catalog.
 package service
 
 import "github.com/webitel/webitel-go-kit/pkg/errors"
