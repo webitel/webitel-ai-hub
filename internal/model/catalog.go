@@ -1,6 +1,25 @@
 package model
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+
+	aiv1 "github.com/webitel/webitel-ai-hub/api/ai/v1"
+)
+
+// UnitType values of ai/v1.
+const (
+	UnitTokens      = int16(aiv1.UnitType_UNIT_TYPE_TOKENS)
+	UnitSearchUnits = int16(aiv1.UnitType_UNIT_TYPE_SEARCH_UNITS)
+)
+
+// Keys of Model.Capabilities that the service reads or the seed writes.
+const (
+	CapabilityInputTokens  = "input_token_limit"
+	CapabilityOutputTokens = "output_token_limit"
+	// CapabilityBatchInputs and CapabilityBatchTokens limit one embedding call.
+	CapabilityBatchInputs = "max_batch_inputs"
+	CapabilityBatchTokens = "max_batch_tokens"
+)
 
 // Model is a platform-wide model catalog row (table ai.model).
 //

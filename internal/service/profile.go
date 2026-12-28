@@ -15,11 +15,12 @@ import (
 
 // ProfileService manages the AI profiles of a domain.
 type ProfileService struct {
-	store store.ProfileStore
+	store  store.ProfileStore
+	vendor *ModelProbe
 }
 
-func NewProfileService(profiles store.ProfileStore) *ProfileService {
-	return &ProfileService{store: profiles}
+func NewProfileService(profiles store.ProfileStore, vendor *ModelProbe) *ProfileService {
+	return &ProfileService{store: profiles, vendor: vendor}
 }
 
 func (s *ProfileService) List(
@@ -43,6 +44,10 @@ func (s *ProfileService) Create(
 	p.UpdatedBy = caller.Author()
 
 	if err := validateSettings(&p); err != nil {
+		return nil, err
+	}
+
+	if err := s.vendor.Check(ctx, p.DomainID, p.ConnectionID, p.ModelID); err != nil {
 		return nil, err
 	}
 
@@ -84,6 +89,12 @@ func (s *ProfileService) Update(
 	var fallback *uuid.UUID
 	if slices.Contains(mask, "fallback_profile") {
 		fallback = in.FallbackProfileID
+	}
+
+	if slices.Contains(mask, "model") {
+		if err := s.checkNewModel(ctx, caller.DomainID, id, in.ModelID); err != nil {
+			return nil, err
+		}
 	}
 
 	return s.change(ctx, caller, id, fallback, func(ctx context.Context, tx store.ProfileTx, p *model.Profile) error {
@@ -131,6 +142,16 @@ func (s *ProfileService) Update(
 
 		return tx.ClearDefault(ctx, p)
 	})
+}
+
+// checkNewModel asks the provider about the model a profile is about to switch to.
+func (s *ProfileService) checkNewModel(ctx context.Context, domainID int64, id, modelID uuid.UUID) error {
+	current, err := s.store.Get(ctx, domainID, id)
+	if err != nil || current.ModelID == modelID {
+		return err
+	}
+
+	return s.vendor.Check(ctx, domainID, current.ConnectionID, modelID)
 }
 
 // SetState moves the profile to a state. An archived profile stays archived.

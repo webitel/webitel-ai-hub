@@ -4,27 +4,31 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	aiv1 "github.com/webitel/webitel-ai-hub/api/ai/v1"
 )
 
 // CapabilityType values of ai/v1 that the service rules refer to.
 const (
-	TypeLLM       int16 = 1
-	TypeTTS       int16 = 2
-	TypeEmbedding int16 = 4
-	TypeRealtime  int16 = 5
+	TypeLLM       = int16(aiv1.CapabilityType_CAPABILITY_TYPE_LLM)
+	TypeTTS       = int16(aiv1.CapabilityType_CAPABILITY_TYPE_TTS)
+	TypeSTT       = int16(aiv1.CapabilityType_CAPABILITY_TYPE_STT)
+	TypeEmbedding = int16(aiv1.CapabilityType_CAPABILITY_TYPE_EMBEDDING)
+	TypeRealtime  = int16(aiv1.CapabilityType_CAPABILITY_TYPE_REALTIME)
+	TypeReranker  = int16(aiv1.CapabilityType_CAPABILITY_TYPE_RERANKER)
 )
 
 // ProfileState values of ai/v1.
 const (
-	StateActive   int16 = 1
-	StateDisabled int16 = 2
-	StateArchived int16 = 3
+	StateActive   = int16(aiv1.ProfileState_PROFILE_STATE_ACTIVE)
+	StateDisabled = int16(aiv1.ProfileState_PROFILE_STATE_DISABLED)
+	StateArchived = int16(aiv1.ProfileState_PROFILE_STATE_ARCHIVED)
 )
 
 // ContentCaptureMode values of ai/v1.
 const (
-	CaptureAll    int16 = 1
-	CaptureErrors int16 = 2
+	CaptureAll    = int16(aiv1.ContentCaptureMode_CONTENT_CAPTURE_MODE_ALL)
+	CaptureErrors = int16(aiv1.ContentCaptureMode_CONTENT_CAPTURE_MODE_ERRORS)
 )
 
 // ProfileConfigVersion is the schema_version written to the config column.

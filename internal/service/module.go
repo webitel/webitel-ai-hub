@@ -9,5 +9,6 @@ var Module = fx.Module("service",
 		NewProfileService,
 		NewModelService,
 		NewConnector,
+		NewModelProbe,
 	),
 )

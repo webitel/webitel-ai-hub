@@ -12,7 +12,6 @@ import (
 	authfx "github.com/webitel/webitel-go-kit/infra/webitel/auth/fx"
 
 	"github.com/webitel/webitel-ai-hub/config"
-	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 	handler "github.com/webitel/webitel-ai-hub/internal/handler/grpc"
 	"github.com/webitel/webitel-ai-hub/internal/model"
 	"github.com/webitel/webitel-ai-hub/internal/service"
@@ -34,9 +33,6 @@ func NewApp(cfg *config.Config) *fx.App {
 			ProvideAdapters,
 			ProvideGoogleTokens,
 		),
-		// Build the adapters at startup: a wrong egress list must stop the
-		// start, not the first call.
-		fx.Invoke(func(*registry.Registry) {}),
 		healthfx.Module(healthfx.Config{
 			HTTPAddr:     cfg.Health.Address,
 			StartTimeout: cfg.Health.StartTimeoutDuration(),
