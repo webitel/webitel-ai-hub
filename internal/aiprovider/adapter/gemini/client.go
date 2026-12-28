@@ -19,21 +19,21 @@ type models interface {
 	List(ctx context.Context, cfg *genai.ListModelsConfig) (genai.Page[genai.Model], error)
 }
 
-// liveConnector opens a Live session. liveConn is the part of the SDK's Session
-// the adapter uses.
+// liveConnector opens a Live session; see liveDialer. A liveConn is safe for one
+// reader and many writers.
 type liveConnector interface {
 	Connect(ctx context.Context, model string, cfg *genai.LiveConnectConfig) (liveConn, error)
 }
 
 type liveConn interface {
-	SendRealtimeInput(input genai.LiveRealtimeInput) error
-	SendClientContent(input genai.LiveClientContentInput) error
-	SendToolResponse(input genai.LiveToolResponseInput) error
+	SendRealtimeInput(ctx context.Context, input genai.LiveRealtimeInput) error
+	SendToolResponse(ctx context.Context, input genai.LiveToolResponseInput) error
+	// Receive returns errLiveEnded when the server closed the session normally.
 	Receive() (*genai.LiveServerMessage, error)
 	Close() error
 }
 
-// sdk is one SDK client reduced to what the adapter calls.
+// sdk is what the adapter calls: the SDK client for REST and our own for Live.
 type sdk struct {
 	models models
 	live   liveConnector

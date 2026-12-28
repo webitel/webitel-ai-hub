@@ -342,22 +342,6 @@ func TestProviderStorageDisabledOnTheWire(t *testing.T) {
 	}
 }
 
-func TestLiveRefusesABaseURL(t *testing.T) {
-	t.Parallel()
-
-	reg, seen := testAdapter(t)
-	d := aiprovider.Descriptor{Provider: providerName, Tier: aiprovider.TierConsumer}
-
-	_, err := reg.Realtime(d, aiprovider.Endpoint{ModelName: "m", BaseURL: "https://10.0.0.1"}, apiKey())
-	if !errors.Is(err, aiprovider.ErrInvalidRequest) || len(*seen) != 0 {
-		t.Errorf("err = %v, sdk clients = %d", err, len(*seen))
-	}
-
-	if _, err := reg.Realtime(d, aiprovider.Endpoint{ModelName: "m"}, apiKey()); err != nil {
-		t.Errorf("vendor host: %v", err)
-	}
-}
-
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -11,11 +11,11 @@ import (
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
-// Consumer returns the adapter of the Gemini API. Every REST call goes through
-// hc, so hc decides which addresses a base URL may reach: pass the client of
+// Consumer returns the adapter of the Gemini API. Every call goes through
+// hc, Live too, so hc decides which addresses a base URL may reach: pass the client of
 // go-kit infra/transport/httpclient with an egress policy. Its response header
 // timeout must cover a whole Generate, because a unary answer sends no headers
-// until the model is done. Live does not use hc, see openLive.
+// until the model is done.
 func Consumer(hc *http.Client) registry.Adapter {
 	return newAdapter(aiprovider.TierConsumer, hc, connectSDK)
 }
@@ -41,20 +41,7 @@ func newAdapter(tier aiprovider.Tier, hc *http.Client, connect connector) regist
 		LLM:        bind[aiprovider.LLMClient](f, tier, connect, (*client).generateConfig),
 		Embed:      bind[aiprovider.EmbedClient](f, tier, connect, (*client).embedSettings),
 		TTS:        bind[aiprovider.TTSClient](f, tier, connect, (*client).ttsConfig),
-		Realtime:   openLive(bind[aiprovider.RealtimeClient](f, tier, connect, (*client).liveConfig)),
-	}
-}
-
-// openLive refuses a base URL set by the connection. The SDK dials the Live
-// WebSocket with its own global dialer, past the egress policy of the HTTP
-// client, so Live may only go to the vendor host the adapter knows.
-func openLive(next registry.Constructor[aiprovider.RealtimeClient]) registry.Constructor[aiprovider.RealtimeClient] {
-	return func(ep aiprovider.Endpoint, cred aiprovider.Credential) (aiprovider.RealtimeClient, error) {
-		if ep.BaseURL != "" {
-			return nil, aiprovider.InvalidRequest(errors.New("gemini: live does not support a base url"))
-		}
-
-		return next(ep, cred)
+		Realtime:   bind[aiprovider.RealtimeClient](f, tier, connect, (*client).liveConfig),
 	}
 }
 
@@ -103,19 +90,5 @@ func connectSDK(ctx context.Context, cfg *genai.ClientConfig) (sdk, error) {
 		return sdk{}, err
 	}
 
-	return sdk{models: gc.Models, live: sdkLive{live: gc.Live}}, nil
-}
-
-// sdkLive adapts the SDK's Live to liveConnector.
-type sdkLive struct {
-	live *genai.Live
-}
-
-func (l sdkLive) Connect(ctx context.Context, model string, cfg *genai.LiveConnectConfig) (liveConn, error) {
-	session, err := l.live.Connect(ctx, model, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	return session, nil
+	return sdk{models: gc.Models, live: liveDialer{cfg: cfg, pingEvery: livePingInterval}}, nil
 }

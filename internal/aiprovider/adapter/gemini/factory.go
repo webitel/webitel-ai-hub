@@ -149,7 +149,8 @@ func (f factory) enterprise(cfg *genai.ClientConfig, ep aiprovider.Endpoint, cre
 	cfg.Backend = backendVertexAI
 	cfg.Project = ep.Project
 	cfg.Location = ep.Region
-	// Live reads its token from Credentials; REST calls get it from the transport.
+	// The transport below authenticates the calls. The SDK wants credentials too,
+	// or it could look for those of the host.
 	cfg.Credentials = auth.NewCredentials(&auth.CredentialsOptions{TokenProvider: staticToken(cred.Secret())})
 
 	origin, err := url.Parse(cfg.HTTPOptions.BaseURL)

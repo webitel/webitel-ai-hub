@@ -70,7 +70,8 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	resp, err := t.next.RoundTrip(req)
-	if err == nil && e.response != nil {
+	// An upgraded connection is written through its body, so it stays as it is.
+	if err == nil && e.response != nil && resp.StatusCode != http.StatusSwitchingProtocols {
 		resp.Body = &tee{ReadCloser: resp.Body, copy: e.response}
 	}
 

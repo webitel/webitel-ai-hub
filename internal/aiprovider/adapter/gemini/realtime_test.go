@@ -21,7 +21,6 @@ type fakeLive struct {
 	incoming chan *genai.LiveServerMessage
 	rtInputs []genai.LiveRealtimeInput
 	tools    []genai.LiveToolResponseInput
-	turns    []genai.LiveClientContentInput
 	closed   bool
 	recvErr  error
 }
@@ -38,7 +37,7 @@ func (f *fakeLive) Connect(_ context.Context, model string, cfg *genai.LiveConne
 	return f, nil
 }
 
-func (f *fakeLive) SendRealtimeInput(in genai.LiveRealtimeInput) error {
+func (f *fakeLive) SendRealtimeInput(_ context.Context, in genai.LiveRealtimeInput) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -47,16 +46,7 @@ func (f *fakeLive) SendRealtimeInput(in genai.LiveRealtimeInput) error {
 	return nil
 }
 
-func (f *fakeLive) SendClientContent(in genai.LiveClientContentInput) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.turns = append(f.turns, in)
-
-	return nil
-}
-
-func (f *fakeLive) SendToolResponse(in genai.LiveToolResponseInput) error {
+func (f *fakeLive) SendToolResponse(_ context.Context, in genai.LiveToolResponseInput) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -72,7 +62,7 @@ func (f *fakeLive) Receive() (*genai.LiveServerMessage, error) {
 			return nil, f.recvErr
 		}
 
-		return nil, errors.New("websocket: close 1000 (normal)")
+		return nil, errLiveEnded
 	}
 
 	return msg, nil

@@ -80,7 +80,7 @@ Azure OpenAI and `openai_compatible` use the same Chat Completions usage shape a
 | Our field | openai Realtime *(planned)* | gemini Live *(impl)* |
 | :--- | :--- | :--- |
 | `Tokens.PromptTokens` | `response.done.usage.input_tokens` ([server events](https://developers.openai.com/api/reference/resources/realtime/server-events)) | `usageMetadata.promptTokenCount` ([Live](https://ai.google.dev/api/live)) |
-| `Tokens.ResponseTokens` | `output_tokens` | `responseTokenCount` (the Live API has no `candidatesTokenCount`) |
+| `Tokens.ResponseTokens` | `output_tokens` | `responseTokenCount`; `candidatesTokenCount` on Agent Platform (from the SDK code) |
 | `Tokens.ThinkingTokens` | — | `thoughtsTokenCount` |
 | `Tokens.CachedReadTokens` | `input_token_details.cached_tokens` | `cachedContentTokenCount` |
 | `Tokens.ThoughtsOutsideResponse` | `false` | `true` |

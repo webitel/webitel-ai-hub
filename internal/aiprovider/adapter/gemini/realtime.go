@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -66,6 +65,11 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 		return nil, err
 	}
 
+	params, err := c.ep.DecodeParams()
+	if err != nil {
+		return nil, err
+	}
+
 	lcfg := &genai.LiveConnectConfig{
 		Temperature:              opts.Temperature,
 		TopP:                     opts.TopP,
@@ -78,6 +82,16 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 		RealtimeInputConfig:      opts.RealtimeInputConfig,
 		ContextWindowCompression: opts.ContextWindowCompression,
 	}
+
+	if params.Temperature != nil {
+		lcfg.Temperature = new(float32(*params.Temperature))
+	}
+
+	if params.MaxOutputTokens != nil {
+		lcfg.MaxOutputTokens = *params.MaxOutputTokens
+	}
+
+	lcfg.SpeechConfig = withVoice(lcfg.SpeechConfig, params)
 
 	if len(lcfg.ResponseModalities) == 0 {
 		lcfg.ResponseModalities = []genai.Modality{genai.ModalityAudio}
@@ -110,6 +124,24 @@ func addDialog(lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) {
 	lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
 }
 
+// withVoice puts the voice and the language of the profile over the speech
+// options.
+func withVoice(speech *genai.SpeechConfig, p aiprovider.Params) *genai.SpeechConfig {
+	if speech == nil && (p.Voice != "" || p.Language != "") {
+		speech = &genai.SpeechConfig{}
+	}
+
+	if p.Voice != "" {
+		speech.VoiceConfig = &genai.VoiceConfig{PrebuiltVoiceConfig: &genai.PrebuiltVoiceConfig{VoiceName: p.Voice}}
+	}
+
+	if p.Language != "" {
+		speech.LanguageCode = p.Language
+	}
+
+	return speech
+}
+
 type liveItem struct {
 	msg *genai.LiveServerMessage
 	err error
@@ -119,8 +151,6 @@ type liveSession struct {
 	conn   liveConn
 	inRate uint32
 	meter  *aiprovider.MediaMeter
-
-	wmu sync.Mutex // the SDK does not serialize writes
 
 	in        chan liveItem
 	done      chan struct{}
@@ -153,8 +183,8 @@ func newLiveSession(conn liveConn, cfg aiprovider.RealtimeConfig) *liveSession {
 	}
 }
 
-// pump moves server frames to Recv. The SDK's Receive has no context, so a
-// goroutine owns it and Close ends it by closing the connection.
+// pump moves server frames to Recv, so a caller may give Recv a short context
+// without cutting a read. Close ends it by closing the connection.
 func (s *liveSession) pump() {
 	defer close(s.in)
 
@@ -178,15 +208,12 @@ func (s *liveSession) write(fn func() error) error {
 		return aiprovider.Failed(errors.New("gemini: live session is closed"))
 	}
 
-	s.wmu.Lock()
-	defer s.wmu.Unlock()
-
 	return mapError(fn())
 }
 
-func (s *liveSession) SendAudio(_ context.Context, frame []byte) error {
+func (s *liveSession) SendAudio(ctx context.Context, frame []byte) error {
 	err := s.write(func() error {
-		return s.conn.SendRealtimeInput(genai.LiveRealtimeInput{Audio: &genai.Blob{
+		return s.conn.SendRealtimeInput(ctx, genai.LiveRealtimeInput{Audio: &genai.Blob{
 			Data:     frame,
 			MIMEType: fmt.Sprintf("audio/pcm;rate=%d", s.inRate),
 		}})
@@ -200,13 +227,13 @@ func (s *liveSession) SendAudio(_ context.Context, frame []byte) error {
 	return nil
 }
 
-func (s *liveSession) SendText(_ context.Context, text string) error {
+func (s *liveSession) SendText(ctx context.Context, text string) error {
 	return s.write(func() error {
-		return s.conn.SendRealtimeInput(genai.LiveRealtimeInput{Text: text})
+		return s.conn.SendRealtimeInput(ctx, genai.LiveRealtimeInput{Text: text})
 	})
 }
 
-func (s *liveSession) SendToolResults(_ context.Context, results []aiprovider.ToolResult) error {
+func (s *liveSession) SendToolResults(ctx context.Context, results []aiprovider.ToolResult) error {
 	if len(results) == 0 {
 		return nil
 	}
@@ -225,7 +252,7 @@ func (s *liveSession) SendToolResults(_ context.Context, results []aiprovider.To
 	}
 
 	return s.write(func() error {
-		return s.conn.SendToolResponse(genai.LiveToolResponseInput{FunctionResponses: responses})
+		return s.conn.SendToolResponse(ctx, genai.LiveToolResponseInput{FunctionResponses: responses})
 	})
 }
 
@@ -256,21 +283,22 @@ func (s *liveSession) Recv(ctx context.Context) (aiprovider.Event, error) {
 // endError is io.EOF when we closed the session or the server ended it
 // normally, and a provider error otherwise.
 func (s *liveSession) endError(err error) error {
-	// gorilla/websocket formats a normal closure as "websocket: close 1000 (normal)".
-	if s.closed.Load() || strings.Contains(err.Error(), "close 1000") {
+	if s.closed.Load() || errors.Is(err, errLiveEnded) {
 		return io.EOF
 	}
 
 	return mapError(err)
 }
 
-func (s *liveSession) Close() error {
+func (s *liveSession) Close() (err error) {
 	s.closeOnce.Do(func() {
 		s.closed.Store(true)
 		close(s.done)
+
+		err = s.conn.Close()
 	})
 
-	return s.conn.Close()
+	return err
 }
 
 var _ aiprovider.RealtimeClient = (*client)(nil)
