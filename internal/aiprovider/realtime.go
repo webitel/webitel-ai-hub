@@ -46,6 +46,11 @@ const (
 	// EventUsage carries Event.Usage: the increment since the previous
 	// EventUsage of this session, not a running total.
 	EventUsage
+	// EventReconnected reports that the adapter replaced the connection to the
+	// vendor and the session goes on. Text is the end of the transcript of
+	// the person that the vendor will send once more. EventInterrupted follows when
+	// the speech of the model was cut.
+	EventReconnected
 )
 
 // Event is one normalized frame from an STT or realtime session.
