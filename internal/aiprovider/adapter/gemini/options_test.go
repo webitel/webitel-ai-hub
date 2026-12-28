@@ -71,6 +71,24 @@ func TestLiveConfig_AllowedOptionsReachTheSetup(t *testing.T) {
 	}
 }
 
+func TestLiveConfig_ParamsWinOverOptions(t *testing.T) {
+	t.Parallel()
+
+	lcfg, err := (&client{ep: aiprovider.Endpoint{
+		Params: json.RawMessage(`{"temperature":0.2,"max_output_tokens":50,"voice":"Kore","language":"uk-UA"}`),
+		ProviderOptions: json.RawMessage(`{"gemini":{"temperature":0.9,"speechConfig":{"languageCode":"en-US",
+			"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Puck"}}}}}`),
+	}}).liveConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if *lcfg.Temperature != 0.2 || lcfg.MaxOutputTokens != 50 || lcfg.SpeechConfig.LanguageCode != "uk-UA" ||
+		lcfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName != "Kore" {
+		t.Errorf("lcfg = %+v", lcfg)
+	}
+}
+
 func TestBearerTransportKeepsTheTokenOnItsHost(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +141,7 @@ func TestConstructorsRefuseUnusableSettings(t *testing.T) {
 		}
 
 		err = build(aiprovider.Endpoint{ModelName: "m", Params: []byte(`{"voice":1}`)})
-		if (name == "llm" || name == "tts") && !errors.Is(err, aiprovider.ErrInvalidRequest) { // the others read no params
+		if name != "embed" && !errors.Is(err, aiprovider.ErrInvalidRequest) { // embeddings have no params
 			t.Errorf("%s with a wrong param: %v", name, err)
 		}
 	}

@@ -2,6 +2,7 @@ package capture_test
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,6 +48,40 @@ func exchange(t *testing.T, e *capture.Exchange, body string) string {
 
 	return string(got)
 }
+
+// An upgraded connection has to stay writable.
+func TestTransportLeavesAnUpgradeAlone(t *testing.T) {
+	t.Parallel()
+
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+
+	transport := capture.NewTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusSwitchingProtocols, Body: client, Request: r}, nil
+	}))
+
+	req, err := http.NewRequestWithContext(
+		capture.WithExchange(t.Context(), &capture.Exchange{}), http.MethodGet, "http://example.com", nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if _, ok := resp.Body.(io.Writer); !ok {
+		t.Error("the connection is not writable")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func text(s *string) string {
 	if s == nil {
