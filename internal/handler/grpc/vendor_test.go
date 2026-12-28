@@ -2,12 +2,15 @@ package grpc_test
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"net/http"
 
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider"
+	"github.com/webitel/webitel-ai-hub/internal/aiprovider/adapter/cohere"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/adapter/gemini"
+	wire "github.com/webitel/webitel-ai-hub/internal/aiprovider/capture"
 	"github.com/webitel/webitel-ai-hub/internal/aiprovider/registry"
 )
 
@@ -24,6 +27,13 @@ type vendor struct {
 }
 
 func newVendor(db *sql.DB) (*registry.Registry, error) {
+	// A real adapter for a provider whose connections have an address.
+	remote := cohere.Enterprise(&http.Client{Transport: wire.NewTransport(&http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // a local test server
+	})})
+	remote.Descriptor = aiprovider.Descriptor{Provider: "openai_compatible", Tier: aiprovider.TierConsumer}
+	remote.Models = nil
+
 	// The settings of a profile are checked by the real adapter.
 	adapter := gemini.Consumer(&http.Client{})
 
@@ -41,7 +51,7 @@ func newVendor(db *sql.DB) (*registry.Registry, error) {
 		Descriptor: aiprovider.Descriptor{Provider: "cohere", Tier: aiprovider.TierConsumer},
 		LLM:        bindVendor[aiprovider.LLMClient],
 		TTS:        bindVendor[aiprovider.TTSClient],
-	})
+	}, remote)
 }
 
 // checkedBy builds the test client when the constructor of a real adapter accepts

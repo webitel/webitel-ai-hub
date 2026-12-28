@@ -49,6 +49,7 @@ type testAPI struct {
 	profiles    *handler.ProfileServer
 	models      *handler.ModelServer
 	inference   *handler.InferenceServer
+	ledger      *service.Ledger
 	spans       *tracetest.SpanRecorder
 }
 
@@ -147,7 +148,12 @@ func startAPI(dsn string) (func(), error) {
 	connector := service.NewConnector(prefixCipher{}, nil)
 	probe := service.NewModelProbe(connections, models, connector, adapters, slog.New(slog.DiscardHandler))
 
-	inference, err := service.NewInferenceService(profiles, connections, models, connector, adapters, slog.New(slog.DiscardHandler))
+	ledger, err := service.NewLedger(postgres.NewLedgerStore(pool), slog.New(slog.DiscardHandler))
+	if err != nil {
+		return nil, err
+	}
+
+	inference, err := service.NewInferenceService(profiles, connections, models, connector, adapters, ledger, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +164,7 @@ func startAPI(dsn string) (func(), error) {
 		profiles:    handler.NewProfileServer(service.NewProfileService(profiles, probe)),
 		models:      handler.NewModelServer(service.NewModelService(models)),
 		inference:   handler.NewInferenceServer(inference),
+		ledger:      ledger,
 		spans:       spans,
 	}
 

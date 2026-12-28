@@ -45,12 +45,13 @@ type InferenceService struct {
 	connector   *Connector
 	adapters    *registry.Registry
 	telemetry   *telemetry
+	ledger      *Ledger
 	log         *slog.Logger
 }
 
 func NewInferenceService(
 	profiles store.ProfileStore, connections store.ConnectionStore, models store.ModelStore,
-	connector *Connector, adapters *registry.Registry, log *slog.Logger,
+	connector *Connector, adapters *registry.Registry, ledger *Ledger, log *slog.Logger,
 ) (*InferenceService, error) {
 	t, err := newTelemetry()
 	if err != nil {
@@ -59,7 +60,7 @@ func NewInferenceService(
 
 	return &InferenceService{
 		profiles: profiles, connections: connections, models: models,
-		connector: connector, adapters: adapters, telemetry: t, log: log,
+		connector: connector, adapters: adapters, telemetry: t, ledger: ledger, log: log,
 	}, nil
 }
 
@@ -71,7 +72,7 @@ func (s *InferenceService) GenerateText(
 		func(ctx context.Context, _ *model.Profile, client aiprovider.LLMClient, a *attempt) (aiprovider.LLMResponse, error) {
 			resp, usage, err := client.Generate(ctx, req)
 			if err == nil {
-				a.span.SetAttributes(attrFinishReasons.StringSlice([]string{finishReasonNames[resp.FinishReason]}))
+				a.stopped(resp.FinishReason)
 			}
 
 			a.finish(ctx, resp.Meta, usage, err)
@@ -188,16 +189,26 @@ func callProvider[C, R any](
 		return none, err
 	}
 
-	result, err := try(ctx, s, call, need, p, target, do)
+	id, err := uuid.NewV7()
+	if err != nil {
+		return none, err
+	}
+
+	result, err := try(ctx, s, call, need, p, target, id, nil, do)
 	if err == nil || p.FallbackProfileID == nil || ctx.Err() != nil || !aiprovider.Fallbackable(err) {
 		return result, err
+	}
+
+	fallbackID, skip := uuid.NewV7()
+	if skip != nil {
+		return none, err
 	}
 
 	fallback, fallbackTarget, skip := s.loadFallback(ctx, call, p, target)
 	if skip == nil {
 		s.telemetry.countFallback(ctx, target, fallbackTarget, err)
 
-		result, skip = try(ctx, s, call, need, fallback, fallbackTarget, do)
+		result, skip = try(ctx, s, call, need, fallback, fallbackTarget, fallbackID, &id, do)
 	}
 
 	if skip == nil {
@@ -211,9 +222,11 @@ func callProvider[C, R any](
 	return none, err
 }
 
-// try runs do with a client bound to the target.
+// try runs do with a client bound to the target. id is the ledger record of the
+// call and from the one of the call it replaces.
 func try[C, R any](
 	ctx context.Context, s *InferenceService, call Call, need capability[C], p *model.Profile, target Target,
+	id uuid.UUID, from *uuid.UUID,
 	do func(ctx context.Context, p *model.Profile, client C, a *attempt) (R, error),
 ) (R, error) {
 	client, err := need.bind(s.adapters, target.Descriptor, target.Endpoint, target.Credential)
@@ -224,6 +237,9 @@ func try[C, R any](
 	}
 
 	ctx, a := s.telemetry.start(ctx, need.operation, call, p, target)
+	a.ledger = s.ledger
+	a.record = newRecord(call, p, target, id, from, a.started)
+	ctx, a.content = captureContent(ctx, p)
 
 	return do(ctx, p, client, a)
 }
