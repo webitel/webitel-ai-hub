@@ -15,6 +15,12 @@ type Params struct {
 	Voice           string   `json:"voice"`
 	// Language is a BCP 47 tag.
 	Language string `json:"language"`
+	// Speech detection of a realtime session, in milliseconds.
+	PrefixPaddingMs   *int32 `json:"prefix_padding_ms"`   //nolint:tagliatelle // names of the ai/v1 contract
+	SilenceDurationMs *int32 `json:"silence_duration_ms"` //nolint:tagliatelle // names of the ai/v1 contract
+	// AllowInterruption lets the person interrupt the model of a realtime
+	// session. Unset means the default of the vendor, which allows it.
+	AllowInterruption *bool `json:"allow_interruption"` //nolint:tagliatelle // names of the ai/v1 contract
 }
 
 // DecodeParams reads Endpoint.Params. Absent params are the zero value.

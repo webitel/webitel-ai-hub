@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -65,6 +67,10 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 		return nil, err
 	}
 
+	if err := checkLiveThinking(c.ep.ModelName, opts.ThinkingConfig); err != nil {
+		return nil, err
+	}
+
 	params, err := c.ep.DecodeParams()
 	if err != nil {
 		return nil, err
@@ -93,6 +99,7 @@ func (c *client) liveConfig() (*genai.LiveConnectConfig, error) {
 	}
 
 	lcfg.SpeechConfig = withVoice(lcfg.SpeechConfig, params)
+	lcfg.RealtimeInputConfig = withSpeechDetection(lcfg.RealtimeInputConfig, params)
 
 	if len(lcfg.ResponseModalities) == 0 {
 		lcfg.ResponseModalities = []genai.Modality{genai.ModalityAudio}
@@ -123,6 +130,28 @@ func addDialog(lcfg *genai.LiveConnectConfig, cfg aiprovider.RealtimeConfig) {
 	}
 
 	lcfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+}
+
+// checkLiveThinking refuses the background reasoning of the models after 3.1. With
+// it they take no blocking functions, and a turn no longer ends with turnComplete.
+// The older models think before they answer, which changes nothing here.
+// https://aistudio.google.com/docs/live-api/thinking
+func checkLiveThinking(model string, cfg *genai.ThinkingConfig) error {
+	model = strings.TrimPrefix(model, "models/")
+
+	if strings.Contains(model, "extended-thinking") {
+		return aiprovider.InvalidRequest(fmt.Errorf("gemini: %s always reasons in the background, "+
+			"which voice sessions do not support yet", model))
+	}
+
+	fast := []genai.ThinkingLevel{"", genai.ThinkingLevelUnspecified, genai.ThinkingLevelMinimal}
+	if cfg == nil || slices.Contains(fast, cfg.ThinkingLevel) ||
+		strings.HasPrefix(model, "gemini-2.5-") || strings.HasPrefix(model, "gemini-3.1-") {
+		return nil
+	}
+
+	return aiprovider.InvalidRequest(fmt.Errorf("gemini: thinkingLevel %q of %s: voice sessions support only MINIMAL",
+		cfg.ThinkingLevel, model))
 }
 
 // compression lets a session go on when the audio no longer fits the context window:
@@ -159,6 +188,46 @@ func withVoice(speech *genai.SpeechConfig, p aiprovider.Params) *genai.SpeechCon
 	}
 
 	return speech
+}
+
+// withSpeechDetection puts the pauses and the interruption setting of the
+// profile over the input options.
+func withSpeechDetection(input *genai.RealtimeInputConfig, p aiprovider.Params) *genai.RealtimeInputConfig {
+	if input == nil && (p.PrefixPaddingMs != nil || p.SilenceDurationMs != nil || p.AllowInterruption != nil) {
+		input = &genai.RealtimeInputConfig{}
+	}
+
+	if p.PrefixPaddingMs != nil || p.SilenceDurationMs != nil {
+		if input.AutomaticActivityDetection == nil {
+			input.AutomaticActivityDetection = &genai.AutomaticActivityDetection{}
+		}
+
+		detection := input.AutomaticActivityDetection
+		if p.PrefixPaddingMs != nil {
+			detection.PrefixPaddingMs = p.PrefixPaddingMs
+		}
+
+		if p.SilenceDurationMs != nil {
+			detection.SilenceDurationMs = p.SilenceDurationMs
+		}
+	}
+
+	if p.AllowInterruption != nil {
+		input.ActivityHandling = genai.ActivityHandlingNoInterruption
+		if *p.AllowInterruption {
+			input.ActivityHandling = genai.ActivityHandlingStartOfActivityInterrupts
+		}
+	}
+
+	return input
+}
+
+// schedulings are the names of the Live API. It applies them only to
+// non-blocking functions; see liveConfig.
+var schedulings = map[aiprovider.ToolScheduling]genai.FunctionResponseScheduling{
+	aiprovider.ToolSchedulingInterrupt: genai.FunctionResponseSchedulingInterrupt,
+	aiprovider.ToolSchedulingWhenIdle:  genai.FunctionResponseSchedulingWhenIdle,
+	aiprovider.ToolSchedulingSilent:    genai.FunctionResponseSchedulingSilent,
 }
 
 type liveItem struct {
@@ -266,7 +335,7 @@ func (s *liveSession) SendToolResults(ctx context.Context, results []aiprovider.
 		}
 
 		responses = append(responses, &genai.FunctionResponse{
-			ID: r.ID, Name: r.Name, Response: obj, Scheduling: genai.FunctionResponseScheduling(r.Scheduling),
+			ID: r.ID, Name: r.Name, Response: obj, Scheduling: schedulings[r.Scheduling],
 		})
 	}
 

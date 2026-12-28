@@ -496,7 +496,7 @@ func TestResume_RepeatedCallGetsTheFirstResult(t *testing.T) {
 	const asText = `{"function":"create_ticket","arguments":{"days":1},"result":{"number":7}}`
 
 	for name, tt := range map[string]struct {
-		when string
+		when aiprovider.ToolScheduling
 		// repeats are the connections that break after the call is made again.
 		repeats int
 		before  bool // the result comes before the call is made again
@@ -505,7 +505,7 @@ func TestResume_RepeatedCallGetsTheFirstResult(t *testing.T) {
 		"the result comes later":            {repeats: 0, want: "result c1x"},
 		"the call is lost twice":            {repeats: 1, want: "result c1xx"},
 		"the result is known":               {before: true, want: asText + " result c1x"},
-		"a silent result is not told aloud": {before: true, when: "SILENT", want: "result c1x"},
+		"a silent result is not told aloud": {before: true, when: aiprovider.ToolSchedulingSilent, want: "result c1x"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -558,14 +558,14 @@ func TestResume_NewRequestRunsTheFunction(t *testing.T) {
 	t.Parallel()
 
 	for name, tt := range map[string]struct {
-		when  string
+		when  aiprovider.ToolScheduling
 		first []*genai.LiveServerMessage // from the restored session, before the request
 		wait  time.Duration
 	}{
 		"after the turn of the model":  {first: []*genai.LiveServerMessage{spoken("so"), turnComplete()}},
 		"after a repeated call":        {first: []*genai.LiveServerMessage{calls("again"), spoken("so")}},
-		"after a silent result":        {when: "SILENT", wait: liveRepeatWait + time.Second},
-		"after a silent repeated call": {when: "SILENT", first: []*genai.LiveServerMessage{calls("again")}},
+		"after a silent result":        {when: aiprovider.ToolSchedulingSilent, wait: liveRepeatWait + time.Second},
+		"after a silent repeated call": {when: aiprovider.ToolSchedulingSilent, first: []*genai.LiveServerMessage{calls("again")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

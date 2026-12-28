@@ -789,12 +789,15 @@ func TestProfileSettingsSuitTheModel(t *testing.T) {
 	options := func(values map[string]any) *structpb.Struct {
 		return object(t, map[string]any{"gemini": values})
 	}
+	thinking := func(level string) *structpb.Struct {
+		return options(map[string]any{"thinkingConfig": map[string]any{"thinkingLevel": level}})
+	}
 
 	for typ, wrong := range map[aiv1.CapabilityType]*structpb.Struct{
 		llm:       options(map[string]any{"temprature": 1}),
 		tts:       options(map[string]any{"topK": 1}),
 		embedding: options(map[string]any{"autoTruncate": false}),
-		realtime:  options(map[string]any{"voice": "Kore"}),
+		realtime:  thinking("HIGH"),
 	} {
 		p := setup.profile("wrong", typ)
 		p.ProviderOptions = wrong
@@ -807,9 +810,11 @@ func TestProfileSettingsSuitTheModel(t *testing.T) {
 		wantError(t, err, codes.InvalidArgument, id)
 	}
 
-	created := setup.mustCreate(t, setup.profile("right", llm))
+	p := setup.profile("voice", realtime)
+	p.ProviderOptions = thinking("MINIMAL")
+	created := setup.mustCreate(t, p)
 
-	_, err := setup.update(created.GetId(), &aiv1.Profile{ProviderOptions: options(map[string]any{"topk": "x"})}, "provider_options")
+	_, err := setup.update(created.GetId(), &aiv1.Profile{ProviderOptions: thinking("LOW")}, "provider_options")
 	wantError(t, err, codes.InvalidArgument, id)
 }
 

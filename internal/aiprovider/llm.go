@@ -80,8 +80,8 @@ type ToolResult struct {
 	ID     string
 	Name   string
 	Output json.RawMessage
-	// Scheduling is an opaque live-session hint. Empty means the vendor default.
-	Scheduling string
+	// Scheduling is when the model of a realtime session reacts to the result.
+	Scheduling ToolScheduling
 }
 
 // ToolResultText is a result for a model that can't get it as an answer to its call.

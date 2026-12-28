@@ -173,7 +173,7 @@ func TestSend_AudioTextAndToolResults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := s.SendToolResults(t.Context(), []aiprovider.ToolResult{{ID: "c1", Name: "lookup", Output: []byte(`{"ok":true}`), Scheduling: "INTERRUPT"}})
+	err := s.SendToolResults(t.Context(), []aiprovider.ToolResult{{ID: "c1", Name: "lookup", Output: []byte(`{"ok":true}`), Scheduling: aiprovider.ToolSchedulingInterrupt}})
 	if err != nil {
 		t.Fatal(err)
 	}
