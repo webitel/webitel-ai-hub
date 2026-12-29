@@ -1,5 +1,5 @@
 -- +goose Up
-CREATE SCHEMA ai_hub;
+CREATE SCHEMA ai;
 
 -- +goose Down
-DROP SCHEMA IF EXISTS ai_hub CASCADE;
+DROP SCHEMA IF EXISTS ai CASCADE;
