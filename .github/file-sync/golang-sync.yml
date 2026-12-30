@@ -4,7 +4,7 @@ version: 1
 source:
   repository: webitel/reusable-configs
   config: golang/sync.yml
-  sha: dfbdf1fa6ebaa294eb5501ec8fa7de630ce029eb
+  sha: c24fb2e10e3f51a86d6a8b915f721c4038e2cf25
 files:
   .editorconfig:
     source: golang/configs/.editorconfig
